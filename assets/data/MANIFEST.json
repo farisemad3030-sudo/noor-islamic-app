@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 2,
+  "counts": {
+    "azkarCategories": 133,
+    "azkarItems": 302,
+    "cities": 50,
+    "namesOfAllah": 99,
+    "suras": 114,
+    "ayahs": 6236,
+    "juzs": 30,
+    "hizbQuarters": 240,
+    "pages": 604,
+    "sajdas": 15,
+    "tafsirRows": 6236,
+    "mushafPages": 604,
+    "mushafTokens": 83665
+  },
+  "files": {
+    "assets/data/azkar.json": {
+      "sha256": "b066ebd1fb33867e22e15d0f5012f27664b0f375eaff62be1cb16d02855f497a",
+      "bytes": 278954
+    },
+    "assets/data/cities.json": {
+      "sha256": "2f8f8009acf22a5fc86a1f3be3903be49bec1291c318bec16cefc4c91409db09",
+      "bytes": 5263
+    },
+    "assets/data/ayah_reciters.json": {
+      "sha256": "9c2a3a485529b72c5b9125bcc7621168c586e309b615c4f2734e82aaade79780",
+      "bytes": 4380
+    },
+    "assets/data/names_of_allah.json": {
+      "sha256": "30dca65fc572a4f264d417f2d20309ce690c2340677628c0a16c17d0b9a1cbfa",
+      "bytes": 408565
+    },
+    "assets/data/quran.db": {
+      "sha256": "78f8b7f02d1c61c8579379ca1f7a404899ce35eca36738bfbef88ba2d2e748c4",
+      "bytes": 6373376
+    },
+    "assets/data/mushaf_layout.db": {
+      "sha256": "1e04cca17373e02b01fd0b6d224f39a482417d26ec1a579e21d35d9a47c204c5",
+      "bytes": 5124096
+    },
+    "assets/fonts/NotoSansArabic-Regular.ttf": {
+      "sha256": "504d7407d86875acf7d04dfaa0fd7524d0b8797723bc4aa18022f29db25b0b6e",
+      "bytes": 244072
+    },
+    "assets/fonts/NotoSansArabic-Bold.ttf": {
+      "sha256": "ded6fc7359ca36d15d7aab9ef0c066e21ce48b26a069994d6602fa2cb9a1b952",
+      "bytes": 252940
+    },
+    "assets/fonts/Amiri-Regular.ttf": {
+      "sha256": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+      "bytes": 431116
+    },
+    "assets/fonts/Amiri-Bold.ttf": {
+      "sha256": "cfccb794268e7d573d857e6d6a67f89cf8a053e8ffd85dfa0c8ec1bb36fc4827",
+      "bytes": 413480
+    },
+    "assets/fonts/UthmanicHafs.ttf": {
+      "sha256": "aa68bffce289b4c0ebac68e90502eb69e42356abcd1603cb2b8e99c2c723f145",
+      "bytes": 297700
+    },
+    "assets/fonts/SurahNames.ttf": {
+      "sha256": "2d4678ef53ef76c361c32c13a9ad26317b8f8219089ab5822aafa6ed5d17502a",
+      "bytes": 580388
+    },
+    "assets/fonts/SurahHeader.ttf": {
+      "sha256": "de261a309bdd42262e1a268d5ead56b6ea8366cd59124baedea3903561d7370b",
+      "bytes": 1832408
+    }
+  }
+}

@@ -1,0 +1,158 @@
+{
+  "source": "EveryAyah.com — تلاوات آية بآية برواية حفص عن عاصم",
+  "baseUrl": "https://everyayah.com/data",
+  "reciters": [
+    {
+      "id": "minshawy_murattal",
+      "nameAr": "محمد صديق المنشاوي",
+      "styleAr": "مرتل",
+      "folder": "Minshawy_Murattal_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 780
+    },
+    {
+      "id": "minshawy_mujawwad",
+      "nameAr": "محمد صديق المنشاوي",
+      "styleAr": "مجود",
+      "folder": "Minshawy_Mujawwad_192kbps",
+      "bitrateKbps": 192,
+      "approxMushafMb": 1450
+    },
+    {
+      "id": "minshawy_teacher",
+      "nameAr": "محمد صديق المنشاوي",
+      "styleAr": "المعلم (ترديد)",
+      "folder": "Minshawy_Teacher_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 1100
+    },
+    {
+      "id": "husary_murattal",
+      "nameAr": "محمود خليل الحصري",
+      "styleAr": "مرتل",
+      "folder": "Husary_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 890
+    },
+    {
+      "id": "husary_mujawwad",
+      "nameAr": "محمود خليل الحصري",
+      "styleAr": "مجود",
+      "folder": "Husary_Mujawwad_64kbps",
+      "bitrateKbps": 64,
+      "approxMushafMb": 620
+    },
+    {
+      "id": "husary_muallim",
+      "nameAr": "محمود خليل الحصري",
+      "styleAr": "المعلم",
+      "folder": "Husary_Muallim_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 980
+    },
+    {
+      "id": "abdul_basit_murattal",
+      "nameAr": "عبد الباسط عبد الصمد",
+      "styleAr": "مرتل",
+      "folder": "Abdul_Basit_Murattal_192kbps",
+      "bitrateKbps": 192,
+      "approxMushafMb": 1250
+    },
+    {
+      "id": "abdul_basit_mujawwad",
+      "nameAr": "عبد الباسط عبد الصمد",
+      "styleAr": "مجود",
+      "folder": "Abdul_Basit_Mujawwad_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 1100
+    },
+    {
+      "id": "mustafa_ismail",
+      "nameAr": "مصطفى إسماعيل",
+      "styleAr": "مرتل",
+      "folder": "Mustafa_Ismail_48kbps",
+      "bitrateKbps": 48,
+      "approxMushafMb": 380
+    },
+    {
+      "id": "mahmoud_al_banna",
+      "nameAr": "محمود علي البنا",
+      "styleAr": "مرتل",
+      "folder": "mahmoud_ali_al_banna_32kbps",
+      "bitrateKbps": 32,
+      "approxMushafMb": 290
+    },
+    {
+      "id": "alafasy",
+      "nameAr": "مشاري راشد العفاسي",
+      "styleAr": "مرتل",
+      "folder": "Alafasy_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 760
+    },
+    {
+      "id": "sudais",
+      "nameAr": "عبد الرحمن السديس",
+      "styleAr": "مرتل",
+      "folder": "Abdurrahmaan_As-Sudais_192kbps",
+      "bitrateKbps": 192,
+      "approxMushafMb": 1050
+    },
+    {
+      "id": "shuraim",
+      "nameAr": "سعود الشريم",
+      "styleAr": "مرتل",
+      "folder": "Saood_ash-Shuraym_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 680
+    },
+    {
+      "id": "maher_al_muaiqly",
+      "nameAr": "ماهر المعيقلي",
+      "styleAr": "مرتل",
+      "folder": "MaherAlMuaiqly128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 640
+    },
+    {
+      "id": "yasser_ad_dussary",
+      "nameAr": "ياسر الدوسري",
+      "styleAr": "مرتل",
+      "folder": "Yasser_Ad-Dussary_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 810
+    },
+    {
+      "id": "muhammad_ayyoub",
+      "nameAr": "محمد أيوب",
+      "styleAr": "مرتل",
+      "folder": "Muhammad_Ayyoub_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 840
+    },
+    {
+      "id": "muhammad_jibreel",
+      "nameAr": "محمد جبريل",
+      "styleAr": "مرتل",
+      "folder": "Muhammad_Jibreel_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 820
+    },
+    {
+      "id": "abu_bakr_shatri",
+      "nameAr": "أبو بكر الشاطري",
+      "styleAr": "مرتل",
+      "folder": "Abu_Bakr_Ash-Shaatree_128kbps",
+      "bitrateKbps": 128,
+      "approxMushafMb": 740
+    },
+    {
+      "id": "ahmed_al_ajamy",
+      "nameAr": "أحمد بن علي العجمي",
+      "styleAr": "مرتل",
+      "folder": "Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net",
+      "bitrateKbps": 128,
+      "approxMushafMb": 770
+    }
+  ]
+}

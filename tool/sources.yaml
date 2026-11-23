@@ -1,0 +1,63 @@
+azkar:
+  source_name: "حصن المسلم (سعيد بن علي بن وهف القحطاني) — نسخة asellam/HisnElMuslim"
+  license: "MIT"
+  url: "https://raw.githubusercontent.com/asellam/HisnElMuslim/master/hisn.json"
+  min_categories: 130
+  min_items: 300
+
+cities:
+  source_name: "إحداثيات المدن العربية والإسلامية"
+  license: "CC-BY / Public Coordinates"
+  min_cities: 45
+
+quran:
+  source_name: "القرآن الكريم — النص العثماني وبيانات المصحف من مشروع تنزيل (Tanzil.net 1.1) مع مطابقة AlQuran.cloud"
+  license: "CC-BY 3.0 (Tanzil Project)"
+  metadata_url: "https://tanzil.net/res/text/metadata/quran-data.xml"
+  uthmani_url: "https://tanzil.net/pub/download/index.php?quranType=uthmani&outType=txt-2&marks=true&agree=true"
+  simple_clean_url: "https://tanzil.net/pub/download/index.php?quranType=simple-clean&outType=txt-2&agree=true"
+  tafsir_muyassar_url: "https://tanzil.net/trans/ar.muyassar"
+  tafsir_source_name: "التفسير الميسر — مجمع الملك فهد لطباعة المصحف الشريف (عبر Tanzil.net)"
+  crosscheck_uthmani_url: "https://api.alquran.cloud/v1/quran/quran-uthmani"
+  crosscheck_muyassar_url: "https://api.alquran.cloud/v1/quran/ar.muyassar"
+  expected_suras: 114
+  expected_ayahs: 6236
+  expected_juzs: 30
+  expected_hizbs: 240
+  expected_pages: 604
+  expected_sajdas: 15
+
+mushaf_layout:
+  source_name: "تخطيط مصحف المدينة ذو ١٥ سطراً (QPC V2 — التلاوة والتخطيط من KFGQPC / Quranic Universal Library / Quran.com)"
+  license: "MIT (QUL) / KFGQPC"
+  page_api_template: "https://api.quran.com/api/v4/verses/by_page/{page}?words=true&word_fields=code_v2,line_number,text_uthmani&per_page=50"
+  page_font_cdn_template: "https://static-cdn.tarteel.ai/qul/fonts/quran_fonts/v2/ttf/p{page}.ttf"
+  expected_pages: 604
+
+audio:
+  ayah_source_name: "EveryAyah.com — تلاوات آية بآية (مرتل ومجود ومعلم)"
+  ayah_base_url: "https://everyayah.com/data"
+  surah_source_name: "MP3Quran.net API v3 — مكتبة القراء للسور الكاملة"
+  surah_api_url: "https://www.mp3quran.net/api/v3/reciters?language=ar"
+
+names_of_allah:
+  source_name: "شرح أسماء الله الحسنى في ضوء الكتاب والسنة — د. سعيد بن علي بن وهف القحطاني (نسخة rn0x/Names_Of_Allah_Json)"
+  license: "MIT"
+  url: "https://raw.githubusercontent.com/rn0x/Names_Of_Allah_Json/main/asma_allah_alhusna_saeed_alqahtani.json"
+  expected_count: 99
+
+fonts:
+  - path: "assets/fonts/NotoSansArabic-Regular.ttf"
+    license: "SIL Open Font License 1.1"
+  - path: "assets/fonts/NotoSansArabic-Bold.ttf"
+    license: "SIL Open Font License 1.1"
+  - path: "assets/fonts/Amiri-Regular.ttf"
+    license: "SIL Open Font License 1.1"
+  - path: "assets/fonts/Amiri-Bold.ttf"
+    license: "SIL Open Font License 1.1"
+  - path: "assets/fonts/UthmanicHafs.ttf"
+    license: "KFGQPC / MIT (QUL UthmanicHafs_V22)"
+  - path: "assets/fonts/SurahNames.ttf"
+    license: "MIT (QUL surah-name-v2)"
+  - path: "assets/fonts/SurahHeader.ttf"
+    license: "KFGQPC / MIT (QUL QCF_SurahHeader_COLOR-Regular)"
