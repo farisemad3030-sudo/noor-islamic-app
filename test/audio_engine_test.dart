@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:noor/core/storage/theme_provider.dart';
 import 'package:noor/features/audio/audio_download_service.dart';
 import 'package:noor/features/audio/audio_models.dart';
@@ -267,6 +269,46 @@ void main() {
       expect(relaunched.read(downloadBeforePlayProvider), isTrue);
       expect(relaunched.read(wifiOnlyDownloadProvider), isTrue);
       expect(relaunched.read(favoriteRecitersProvider), {42});
+    });
+
+    test('downloadFileWithResume recovers automatically from HTTP 416 stale .part file', () async {
+      final tempDir = Directory.systemTemp.createTempSync('noor_416_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      final payload = List<int>.filled(2048, 7);
+      var requests = 0;
+      final mockClient = MockClient.streaming((request, _) async {
+        requests++;
+        if (request.headers['Range'] != null) {
+          return http.StreamedResponse(const Stream.empty(), 416);
+        }
+        return http.StreamedResponse(
+          Stream.value(payload),
+          200,
+          contentLength: payload.length,
+        );
+      });
+
+      final dl = AudioDownloadService(
+        httpClient: mockClient,
+        overrideRootDir: tempDir,
+      );
+      addTearDown(dl.dispose);
+
+      final dest = File('${tempDir.path}/surah/1_1/001.mp3');
+      dest.parent.createSync(recursive: true);
+      // Plant a stale oversized .part file to trigger HTTP 416
+      File('${dest.path}.part').writeAsBytesSync(List<int>.filled(4096, 9));
+
+      final ok = await dl.downloadFileWithResume(
+        url: Uri.parse('https://example.com/001.mp3'),
+        destination: dest,
+      );
+      expect(ok, isTrue);
+      expect(requests, 2);
+      expect(dest.existsSync(), isTrue);
+      expect(dest.lengthSync(), 2048);
+      expect(File('${dest.path}.part').existsSync(), isFalse);
     });
   });
 }

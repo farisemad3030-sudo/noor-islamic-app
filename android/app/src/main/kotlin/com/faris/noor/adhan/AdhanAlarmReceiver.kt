@@ -34,7 +34,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             )
         }
 
-        // Refresh the persistent countdown notification & home-screen widgets
+        // Auto-extend rolling 7-day alarm schedule when < 3 days remain, then refresh
+        // the persistent countdown notification & home-screen widgets.
+        AlarmStore.ensureRollingWindowScheduled(context, forceRecompute = false)
         AlarmStore.updateCountdownNotification(context)
         WidgetStore.refreshAll(context)
     }

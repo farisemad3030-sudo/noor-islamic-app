@@ -5,6 +5,7 @@ import 'app_colors.dart';
 abstract final class AppTheme {
   static const _fontFamily = 'NotoSansArabic';
   static const readingFontFamily = 'Amiri';
+  static const quranFontFamily = 'UthmanicHafs';
 
   static ThemeData get light {
     const colorScheme = ColorScheme(

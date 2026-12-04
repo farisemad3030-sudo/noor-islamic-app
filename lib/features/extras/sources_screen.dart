@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/app_strings.dart';
-import '../../core/platform/noor_actions_client.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/report_error_sheet.dart';
 
 class SourcesScreen extends StatelessWidget {
   const SourcesScreen({super.key});
@@ -16,11 +16,11 @@ class SourcesScreen extends StatelessWidget {
           'جميع الآيات الـ ٦٬٢٣٦ والسور الـ ١١٤ والأجزاء والأحزاب وعلامات السجود مدمجة بالكامل داخل التطبيق بدون إنترنت ومُراجعة حركةً بحركة.',
     ),
     _SourceEntry(
-      title: 'مصحف المدينة (١٥ سطراً · إصدار ١٤٤١ هـ) وخطوط الصفحات',
-      authority: 'مجمع الملك فهد لطباعة المصحف الشريف / QUL (Quranic Universal Library)',
+      title: 'مصحف المدينة المنورة (١٥ سطراً · طبعة ١٤٤١ هـ) المدمج كاملاً',
+      authority: 'مجمع الملك فهد لطباعة المصحف الشريف (KFGQPC) / QUL',
       license: 'KFGQPC / MIT',
       description:
-          'تخطيط الصفحات الـ ٦٠٤ وخطوط QPC V2 وخط أسماء السور مطابقة لطبعة مصحف المدينة المنورة.',
+          'جميع صفحات مصحف المدينة المنورة الـ ٦٠٤ (خط الشيخ عثمان طه — إصدار ١٤٤١ هـ) مدمجة بالكامل داخل التطبيق بدون إنترنت، مع تخطيط السطور والآيات الدقيق للتلاوة والتفسير.',
     ),
     _SourceEntry(
       title: 'التفسير الميسر',
@@ -34,7 +34,7 @@ class SourcesScreen extends StatelessWidget {
       authority: 'د. سعيد بن علي بن وهف القحطاني (نسخة asellam/HisnElMuslim)',
       license: 'MIT',
       description:
-          '١٣٢ باباً من الأذكار المأثورة من الكتاب والسنة مع عدد التكرار والتخريج الحديثي لكل ذكر.',
+          '١٣٣ باباً من الأذكار المأثورة من الكتاب والسنة مع عدد التكرار والتخريج الحديثي لكل ذكر.',
     ),
     _SourceEntry(
       title: 'أسماء الله الحسنى وشرحها',
@@ -59,18 +59,18 @@ class SourcesScreen extends StatelessWidget {
           'حساب فلكي دقيق ١٠٠٪ بدون إنترنت مع دعم الهيئة المصرية العامة للمساحة، أم القرى، ورابطة العالم الإسلامي وغيرها.',
     ),
     _SourceEntry(
-      title: 'الخطوط العربية',
-      authority: 'Noto Sans Arabic (Google Fonts) · Amiri (خالد حسني)',
-      license: 'SIL OFL 1.1',
+      title: 'الخطوط العربية والقرآنية',
+      authority:
+          'KFGQPC Uthmanic Script HAFS (مجمع الملك فهد — عثمان طه) · Amiri · Noto Sans Arabic · SurahNames',
+      license: 'SIL OFL 1.1 / MIT',
       description:
-          'خطوط عربية مفتوحة المصدر لقراءة واضحة ومريحة للعين في الوضعين النهاري والليلي.',
+          'خطوط عربية وقرآنية مفتوحة المصدر لقراءة واضحة ومريحة للعين في الوضعين النهاري والليلي.',
     ),
   ];
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const actionsClient = NoorActionsClient();
 
     return Scaffold(
       appBar: AppBar(
@@ -212,7 +212,7 @@ class SourcesScreen extends StatelessWidget {
                     showLicensePage(
                       context: context,
                       applicationName: AppStrings.appName,
-                      applicationVersion: '1.0.0',
+                      applicationVersion: '1.1.0',
                       applicationLegalese: AppStrings.offlineBadge,
                     );
                   },
@@ -224,17 +224,11 @@ class SourcesScreen extends StatelessWidget {
               Expanded(
                 child: FilledButton.tonalIcon(
                   onPressed: () async {
-                    final opened = await actionsClient.reportError(
+                    await showReportErrorSheet(
+                      context: context,
                       subject: 'بلاغ خطأ أو ملاحظة — تطبيق نور',
                       body: 'صف الخطأ أو الملاحظة هنا مع ذكر رقم الآية أو الذكر:',
                     );
-                    if (context.mounted && !opened) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تم نسخ قالب البلاغ إلى الحافظة'),
-                        ),
-                      );
-                    }
                   },
                   icon: const Icon(Icons.flag_outlined, size: 18),
                   label: const Text('الإبلاغ عن خطأ'),

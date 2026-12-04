@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -26,9 +27,9 @@ class QuranRepository {
   List<SurahInfo>? _cachedSurahs;
   Map<int, String>? _cachedSuraNames;
 
-  /// Tiny bounded LRU cache (max 12 Mushaf pages, ~180 KB) for 0ms page swipes
+  /// Bounded LRU cache (max 24 Mushaf pages, ~360 KB) for 0ms consecutive swipes
   /// while keeping total RAM strictly bounded.
-  static const int _maxCachedMushafPages = 12;
+  static const int _maxCachedMushafPages = 24;
   final LinkedHashMap<int, MushafPageData> _mushafPageCache =
       LinkedHashMap<int, MushafPageData>();
 
@@ -41,9 +42,14 @@ class QuranRepository {
     return hit;
   }
 
-  /// Warms immediate neighbor pages into the bounded LRU cache off the critical swipe frame.
+  /// Warms ±2 neighbor pages into the bounded LRU cache off the critical swipe frame.
   void prefetchNeighborPages(int pageNumber) {
-    for (final target in [pageNumber + 1, pageNumber - 1]) {
+    for (final target in [
+      pageNumber + 1,
+      pageNumber - 1,
+      pageNumber + 2,
+      pageNumber - 2,
+    ]) {
       if (target >= 1 &&
           target <= 604 &&
           !_mushafPageCache.containsKey(target)) {
@@ -69,13 +75,16 @@ class QuranRepository {
       final supportDir = await getApplicationSupportDirectory();
       final dbDir = Directory(p.join(supportDir.path, 'noor_db'))
         ..createSync(recursive: true);
+      final manifestFiles = await _loadManifestFiles();
       quranPath = await _copyAssetIfNeeded(
         assetPath: 'assets/data/quran.db',
         targetFile: File(p.join(dbDir.path, 'quran.db')),
+        manifestMeta: manifestFiles['assets/data/quran.db'],
       );
       mushafPath = await _copyAssetIfNeeded(
         assetPath: 'assets/data/mushaf_layout.db',
         targetFile: File(p.join(dbDir.path, 'mushaf_layout.db')),
+        manifestMeta: manifestFiles['assets/data/mushaf_layout.db'],
       );
     }
 
@@ -83,16 +92,51 @@ class QuranRepository {
     _mushafDb = sqlite3.open(mushafPath, mode: OpenMode.readOnly);
   }
 
+  Future<Map<String, Map<String, dynamic>>> _loadManifestFiles() async {
+    try {
+      final raw = await rootBundle.loadString('assets/data/MANIFEST.json');
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final files = decoded['files'] as Map<String, dynamic>? ?? const {};
+      return {
+        for (final entry in files.entries)
+          if (entry.value is Map<String, dynamic>)
+            entry.key: entry.value as Map<String, dynamic>,
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<String> _copyAssetIfNeeded({
     required String assetPath,
     required File targetFile,
+    Map<String, dynamic>? manifestMeta,
   }) async {
+    final stampFile = File('${targetFile.path}.stamp');
+    final expectedSha = manifestMeta?['sha256'] as String?;
+    final expectedBytes = (manifestMeta?['bytes'] as num?)?.toInt();
+    final expectedStamp = (expectedSha != null && expectedBytes != null)
+        ? '$expectedSha:$expectedBytes'
+        : null;
+
+    // Fast path: skip loading 11.5 MB of DB assets from rootBundle when stamp + length match.
+    if (expectedStamp != null &&
+        targetFile.existsSync() &&
+        targetFile.lengthSync() == expectedBytes &&
+        stampFile.existsSync() &&
+        stampFile.readAsStringSync().trim() == expectedStamp) {
+      return targetFile.path;
+    }
+
     final data = await rootBundle.load(assetPath);
     final bytes = data.buffer.asUint8List(
       data.offsetInBytes,
       data.lengthInBytes,
     );
     if (targetFile.existsSync() && targetFile.lengthSync() == bytes.length) {
+      if (expectedStamp != null) {
+        await stampFile.writeAsString(expectedStamp, flush: true);
+      }
       return targetFile.path;
     }
     final tmp = File('${targetFile.path}.tmp');
@@ -101,6 +145,9 @@ class QuranRepository {
       targetFile.deleteSync();
     }
     await tmp.rename(targetFile.path);
+    if (expectedStamp != null) {
+      await stampFile.writeAsString(expectedStamp, flush: true);
+    }
     return targetFile.path;
   }
 

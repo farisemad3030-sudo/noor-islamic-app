@@ -93,8 +93,20 @@ class MushafReadAlongToolbar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final snapAsync = ref.watch(audioSnapshotProvider);
-    final snap = snapAsync.asData?.value ?? const AudioPlayerSnapshot();
+    final toolbarAudio = ref.watch(
+      audioSnapshotProvider.select((async) {
+        final s = async.asData?.value ?? const AudioPlayerSnapshot();
+        return (
+          mode: s.mode,
+          isPlaying: s.isPlaying,
+          isBuffering: s.isBuffering,
+          isPreparingDownload: s.isPreparingDownload,
+          prepareStatusText: s.prepareStatusText,
+          activePage: s.activePage,
+          activeReciterName: s.activeReciterName,
+        );
+      }),
+    );
     final recitersAsync = ref.watch(ayahRecitersProvider);
     final selectedId = ref.watch(selectedAyahReciterIdProvider);
     final repeatCfg = ref.watch(ayahRepeatConfigProvider);
@@ -111,10 +123,11 @@ class MushafReadAlongToolbar extends ConsumerWidget {
       orElse: () => null,
     );
 
-    final isReadAlongActive = snap.mode == AudioPlaybackMode.ayahReadAlong;
-    final isPlaying = isReadAlongActive && snap.isPlaying;
-    final isBusy =
-        isReadAlongActive && (snap.isBuffering || snap.isPreparingDownload);
+    final isReadAlongActive =
+        toolbarAudio.mode == AudioPlaybackMode.ayahReadAlong;
+    final isPlaying = isReadAlongActive && toolbarAudio.isPlaying;
+    final isBusy = isReadAlongActive &&
+        (toolbarAudio.isBuffering || toolbarAudio.isPreparingDownload);
     final accent = darkPaper ? AppColors.goldBright : AppColors.emeraldPrimary;
     final fg =
         darkPaper ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
@@ -122,11 +135,12 @@ class MushafReadAlongToolbar extends ConsumerWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (snap.isPreparingDownload && snap.prepareStatusText != null)
+        if (toolbarAudio.isPreparingDownload &&
+            toolbarAudio.prepareStatusText != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              snap.prepareStatusText!,
+              toolbarAudio.prepareStatusText!,
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
@@ -169,9 +183,10 @@ class MushafReadAlongToolbar extends ConsumerWidget {
                 if (isPlaying) {
                   await handler.pause();
                 } else if (isReadAlongActive &&
-                    snap.activePage == currentPage &&
+                    toolbarAudio.activePage == currentPage &&
                     selectedReciter != null &&
-                    snap.activeReciterName == selectedReciter.displayName) {
+                    toolbarAudio.activeReciterName ==
+                        selectedReciter.displayName) {
                   await handler.play();
                 } else {
                   await startAyahReadAlong(

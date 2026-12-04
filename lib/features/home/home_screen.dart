@@ -38,10 +38,22 @@ class HomeScreen extends ConsumerWidget {
     final prayedSet = ref.watch(prayedTrackerProvider);
     final reminderAsync = ref.watch(reminderStatusProvider);
     final lastRead = ref.watch(lastReadProvider);
-    final now = ref.watch(minuteClockProvider);
+    final minuteNow = ref.watch(minuteClockProvider);
+    final initialNext = service.resolveNextPrayer(minuteNow, settings);
+    final isTransitionMinute =
+        initialNext.time.year == minuteNow.year &&
+        initialNext.time.month == minuteNow.month &&
+        initialNext.time.day == minuteNow.day &&
+        initialNext.time.hour == minuteNow.hour &&
+        initialNext.time.minute == minuteNow.minute;
+    final effectiveNow = isTransitionMinute
+        ? (ref.watch(liveClockProvider).value ?? minuteNow)
+        : minuteNow;
 
-    final todaySchedule = service.computeDay(now, settings);
-    final nextInfo = service.resolveNextPrayer(now, settings);
+    final todaySchedule = service.computeDay(effectiveNow, settings);
+    final nextInfo = isTransitionMinute
+        ? service.resolveNextPrayer(effectiveNow, settings)
+        : initialNext;
     final reminderHealthy = reminderAsync.value?.allHealthy ?? false;
 
     return Scaffold(

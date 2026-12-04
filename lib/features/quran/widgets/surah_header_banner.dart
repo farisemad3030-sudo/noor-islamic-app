@@ -132,13 +132,13 @@ class BasmalaLine extends StatelessWidget {
       child: FittedBox(
         fit: BoxFit.scaleDown,
         child: Text(
-          canonicalText,
+          formatQuranTextForDisplay(canonicalText),
           textAlign: TextAlign.center,
           textDirection: TextDirection.rtl,
           style: TextStyle(
-            fontFamily: 'Amiri',
-            fontSize: compact ? 20.5 : 24,
-            height: 1.25,
+            fontFamily: 'UthmanicHafs',
+            fontSize: compact ? 23 : 27,
+            height: 1.6,
             color: isDark ? const Color(0xFFF3EFE4) : const Color(0xFF181612),
           ),
         ),

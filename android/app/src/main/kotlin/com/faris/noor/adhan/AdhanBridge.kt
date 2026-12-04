@@ -5,11 +5,14 @@ import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import com.faris.noor.R
 import com.faris.noor.widgets.WidgetStore
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
@@ -17,6 +20,8 @@ import io.flutter.plugin.common.MethodChannel
 import org.json.JSONObject
 
 class AdhanBridge(private val context: Context) : MethodChannel.MethodCallHandler {
+
+    private var previewPlayer: MediaPlayer? = null
 
     companion object {
         const val CHANNEL_NAME = "app/adhan"
@@ -50,6 +55,7 @@ class AdhanBridge(private val context: Context) : MethodChannel.MethodCallHandle
                 val sound = call.argument<String>("sound")
                     ?: if (type == "IQAMA") "iqama_chime" else "adhan_full"
                 val displayStyle = call.argument<String>("displayStyle")
+                val audioMode = call.argument<String>("audioMode")
                 val delaySeconds = call.argument<Int>("delaySeconds") ?: 0
                 if (delaySeconds <= 0) {
                     AdhanPlaybackService.start(
@@ -58,7 +64,8 @@ class AdhanBridge(private val context: Context) : MethodChannel.MethodCallHandle
                         prayer = prayer,
                         prayerTitleAr = prayerTitleAr,
                         sound = sound,
-                        displayStyle = displayStyle
+                        displayStyle = displayStyle,
+                        audioMode = audioMode
                     )
                 } else {
                     val triggerAt = System.currentTimeMillis() + delaySeconds * 1000L
@@ -75,7 +82,17 @@ class AdhanBridge(private val context: Context) : MethodChannel.MethodCallHandle
                 result.success(true)
             }
             "stopPlayback" -> {
+                stopPreviewPlayer()
                 AdhanPlaybackService.stop(context)
+                result.success(true)
+            }
+            "previewSound" -> {
+                val sound = call.argument<String>("sound") ?: "adhan_full"
+                playPreviewSound(sound)
+                result.success(true)
+            }
+            "stopPreview" -> {
+                stopPreviewPlayer()
                 result.success(true)
             }
             "consumePrayedLogs" -> {
@@ -83,6 +100,52 @@ class AdhanBridge(private val context: Context) : MethodChannel.MethodCallHandle
             }
             else -> result.notImplemented()
         }
+    }
+
+    private fun playPreviewSound(soundKey: String) {
+        stopPreviewPlayer()
+        val rawResId = when (soundKey) {
+            "adhan_makkah" -> R.raw.adhan_makkah
+            "adhan_alafasy" -> R.raw.adhan_alafasy
+            "iqama_short_1", "adhan_short" -> R.raw.iqama_short_1
+            "iqama_short_2" -> R.raw.iqama_short_2
+            "iqama_chime" -> R.raw.iqama_chime
+            else -> R.raw.adhan_full
+        }
+        try {
+            val afd = context.resources.openRawResourceFd(rawResId) ?: return
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            mp.isLooping = false
+            mp.setOnCompletionListener { stopPreviewPlayer() }
+            mp.setOnErrorListener { _, _, _ ->
+                stopPreviewPlayer()
+                true
+            }
+            mp.prepare()
+            mp.start()
+            previewPlayer = mp
+        } catch (_: Exception) {
+            stopPreviewPlayer()
+        }
+    }
+
+    private fun stopPreviewPlayer() {
+        try {
+            previewPlayer?.let {
+                if (it.isPlaying) it.stop()
+                it.release()
+            }
+        } catch (_: Exception) {
+        }
+        previewPlayer = null
     }
 
     private fun handleSchedule(call: MethodCall, result: MethodChannel.Result) {

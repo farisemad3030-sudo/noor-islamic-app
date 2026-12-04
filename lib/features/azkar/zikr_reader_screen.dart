@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/report_error_sheet.dart';
 import '../../core/theme/app_theme.dart';
 import 'azkar_models.dart';
 import 'azkar_providers.dart';
@@ -87,20 +88,12 @@ class _ZikrReaderScreenState extends ConsumerState<ZikrReaderScreen> {
         'النص:\n${item.text}\n\n'
         'وصف الملاحظة:\n';
 
-    final openedMail = await actions.reportError(subject: subject, body: body);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(
-            openedMail
-                ? 'تم فتح البريد مع إرفاق رقم المرجع (${item.id})'
-                : 'تم نسخ المرجع الكامل للذكر (${item.id}) إلى الحافظة للمراسلة',
-          ),
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+    await showReportErrorSheet(
+      context: context,
+      subject: subject,
+      body: body,
+      actions: actions,
+    );
   }
 
   @override

@@ -68,6 +68,7 @@ class AdhanBridgeClient {
     required FardPrayer prayer,
     String? sound,
     AdhanDisplayStyle? displayStyle,
+    AdhanAudioMode? audioMode,
     int delaySeconds = 0,
   }) async {
     try {
@@ -78,6 +79,7 @@ class AdhanBridgeClient {
         'sound': sound ??
             (type == AlarmEventType.iqama ? 'iqama_chime' : 'adhan_full'),
         if (displayStyle != null) 'displayStyle': displayStyle.key,
+        if (audioMode != null) 'audioMode': audioMode.key,
         'delaySeconds': delaySeconds,
       });
     } on MissingPluginException {
@@ -90,6 +92,26 @@ class AdhanBridgeClient {
   Future<void> stopPlayback() async {
     try {
       await _channel.invokeMethod<void>('stopPlayback');
+    } on MissingPluginException {
+      // Ignored
+    } on PlatformException {
+      // Ignored
+    }
+  }
+
+  Future<void> previewSound(String soundKey) async {
+    try {
+      await _channel.invokeMethod<void>('previewSound', {'sound': soundKey});
+    } on MissingPluginException {
+      // Ignored
+    } on PlatformException {
+      // Ignored
+    }
+  }
+
+  Future<void> stopPreview() async {
+    try {
+      await _channel.invokeMethod<void>('stopPreview');
     } on MissingPluginException {
       // Ignored
     } on PlatformException {

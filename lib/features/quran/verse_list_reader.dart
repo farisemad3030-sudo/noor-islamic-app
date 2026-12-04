@@ -96,13 +96,20 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
     final nightOverride = ref.watch(mushafNightModeProvider);
     final bookmarks = ref.watch(quranBookmarksProvider);
     final keepScreenOn = ref.watch(keepScreenOnProvider);
-    final audioSnap = ref.watch(audioSnapshotProvider).asData?.value;
-    final activeRecitedAya =
-        (audioSnap != null &&
-                audioSnap.mode == AudioPlaybackMode.ayahReadAlong &&
-                audioSnap.activeSura == _currentSura)
-            ? audioSnap.activeAya
-            : null;
+    final verseAudio = ref.watch(
+      audioSnapshotProvider.select((async) {
+        final s = async.asData?.value;
+        final isThisSurah = s != null &&
+            s.mode == AudioPlaybackMode.ayahReadAlong &&
+            s.activeSura == _currentSura;
+        return (
+          activeAya: isThisSurah ? s.activeAya : null,
+          isPlayingThisSurah: isThisSurah && s.isPlaying,
+        );
+      }),
+    );
+    final activeRecitedAya = verseAudio.activeAya;
+    final isPlayingThisSurah = verseAudio.isPlayingThisSurah;
 
     final isSystemDark = Theme.of(context).brightness == Brightness.dark;
     final darkPaper = nightOverride ?? isSystemDark;
@@ -135,13 +142,16 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
         foregroundColor: barFg,
         iconTheme: IconThemeData(color: barFg),
         surfaceTintColor: Colors.transparent,
+        titleSpacing: 4,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               titleName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 17,
+                fontSize: 16.5,
                 fontWeight: FontWeight.w800,
                 color: barFg,
               ),
@@ -149,6 +159,8 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
             if (currentSurah != null)
               Text(
                 '${currentSurah!.revelationLabelAr} · ${toArabicDigits(currentSurah!.ayas)} آية',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 11.5,
                   color: barMuted,
@@ -158,39 +170,9 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
         ),
         actions: [
           IconButton(
-            tooltip: 'تصغير الخط (A-)',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
-            onPressed: () =>
-                ref.read(quranFontSizeProvider.notifier).step(-2.0),
-            icon: Text(
-              'A-',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 13,
-                color: barFg,
-              ),
-            ),
-          ),
-          IconButton(
-            tooltip: 'تكبير الخط (A+)',
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 34, minHeight: 36),
-            onPressed: () =>
-                ref.read(quranFontSizeProvider.notifier).step(2.0),
-            icon: Text(
-              'A+',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                fontSize: 14.5,
-                color: barAccent,
-              ),
-            ),
-          ),
-          IconButton(
             tooltip: darkPaper ? 'الوضع النهاري الورقي' : 'الوضع الليلي',
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+            constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
             onPressed: () => ref
                 .read(mushafNightModeProvider.notifier)
                 .toggleFromEffective(darkPaper),
@@ -205,7 +187,7 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: barAccent,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               minimumSize: const Size(44, 36),
             ),
             onPressed: () {
@@ -373,9 +355,7 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
                         color: barAccent,
                         onPressed: () async {
                           final handler = ref.read(noorAudioHandlerProvider);
-                          if (audioSnap?.mode == AudioPlaybackMode.ayahReadAlong &&
-                              audioSnap?.isPlaying == true &&
-                              audioSnap?.activeSura == _currentSura) {
+                          if (isPlayingThisSurah) {
                             await handler.pause();
                           } else {
                             await startAyahReadAlong(
@@ -387,9 +367,7 @@ class _VerseListReaderState extends ConsumerState<VerseListReader> {
                           }
                         },
                         icon: Icon(
-                          (audioSnap?.mode == AudioPlaybackMode.ayahReadAlong &&
-                                  audioSnap?.isPlaying == true &&
-                                  audioSnap?.activeSura == _currentSura)
+                          isPlayingThisSurah
                               ? Icons.pause_circle_filled_rounded
                               : Icons.play_circle_filled_rounded,
                           size: 30,
@@ -536,15 +514,26 @@ class _VerseCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 16),
               Text(
-                ayah.bodyWithoutLeadingBasmala,
+                formatQuranTextForDisplay(ayah.bodyWithoutLeadingBasmala),
                 textDirection: TextDirection.rtl,
-                textAlign: TextAlign.justify,
-                style: TextStyle(
-                  fontFamily: 'Amiri',
+                textAlign: TextAlign.start,
+                strutStyle: StrutStyle(
+                  fontFamily: 'UthmanicHafs',
                   fontSize: fontSize,
-                  height: 1.9,
+                  height: 2.2,
+                  forceStrutHeight: true,
+                ),
+                textHeightBehavior: const TextHeightBehavior(
+                  applyHeightToFirstAscent: true,
+                  applyHeightToLastDescent: true,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+                style: TextStyle(
+                  fontFamily: 'UthmanicHafs',
+                  fontSize: fontSize,
+                  height: 2.2,
                   color: inkColor,
                 ),
               ),

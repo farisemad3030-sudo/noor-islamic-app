@@ -30,9 +30,11 @@ class AudioDownloadService {
 
   bool _cancelRequested = false;
   bool _pauseRequested = false;
+  bool _isBatchRunning = false;
 
   Stream<AudioDownloadState?> get progressStream => _progressController.stream;
   AudioDownloadState? get currentState => _currentState;
+  bool get isBusy => _isBatchRunning;
 
   http.Client get _client => _providedClient ?? (_ownedClient ??= http.Client());
 
@@ -226,6 +228,16 @@ class AudioDownloadService {
     final response = await _client.send(request).timeout(
       const Duration(seconds: 30),
     );
+    if (response.statusCode == 416 && existingBytes > 0) {
+      // Stale/corrupt .part file exceeded remote size — delete & retry once cleanly.
+      await response.stream.drain<void>();
+      if (partFile.existsSync()) partFile.deleteSync();
+      return downloadFileWithResume(
+        url: url,
+        destination: destination,
+        onFraction: onFraction,
+      );
+    }
     if (response.statusCode != 200 && response.statusCode != 206) {
       await response.stream.drain<void>();
       return false;
@@ -279,6 +291,9 @@ class AudioDownloadService {
     required bool wifiOnly,
     int requiredFreeMb = 30,
   }) async {
+    if (_isBatchRunning) {
+      return 'يوجد تحميل جارٍ بالفعل. أوقفه أولاً أو انتظر اكتماله.';
+    }
     final policyErr = await checkNetworkPolicy(wifiOnly: wifiOnly);
     if (policyErr != null) return policyErr;
 
@@ -287,60 +302,65 @@ class AudioDownloadService {
       return 'المساحة الفارغة غير كافية ($freeMb ميجابايت متاح، مطلوب على الأقل $requiredFreeMb ميجابايت).';
     }
 
+    _isBatchRunning = true;
     _cancelRequested = false;
     _pauseRequested = false;
     final taskId = 'ayah_${reciter.id}_${ayahs.length}';
 
     var done = 0;
-    _emit(
-      AudioDownloadState(
-        taskId: taskId,
-        label: label,
-        completedItems: 0,
-        totalItems: ayahs.length,
-        isRunning: true,
-      ),
-    );
-
-    for (final (sura, aya) in ayahs) {
-      if (_cancelRequested || _pauseRequested) break;
-      final dest = await ayahFile(reciter.folder, sura, aya);
-      final ok = await downloadFileWithResume(
-        url: Uri.parse(reciter.ayahUrl(sura, aya)),
-        destination: dest,
-        onFraction: (f) {
-          _emit(
-            AudioDownloadState(
-              taskId: taskId,
-              label: label,
-              completedItems: done,
-              totalItems: ayahs.length,
-              itemProgress: f,
-              isRunning: true,
-            ),
-          );
-        },
-      );
-      if (!ok) {
-        if (_pauseRequested) return 'تم إيقاف التحميل مؤقتاً (يمكنك الاستئناف لاحقاً).';
-        if (_cancelRequested) return null;
-        _emit(null);
-        return 'تعذّر تحميل الآية $sura:$aya. تحقق من الاتصال بالإنترنت.';
-      }
-      done++;
+    try {
       _emit(
         AudioDownloadState(
           taskId: taskId,
           label: label,
-          completedItems: done,
+          completedItems: 0,
           totalItems: ayahs.length,
           isRunning: true,
         ),
       );
-    }
 
-    if (!_pauseRequested) _emit(null);
-    return null;
+      for (final (sura, aya) in ayahs) {
+        if (_cancelRequested || _pauseRequested) break;
+        final dest = await ayahFile(reciter.folder, sura, aya);
+        final ok = await downloadFileWithResume(
+          url: Uri.parse(reciter.ayahUrl(sura, aya)),
+          destination: dest,
+          onFraction: (f) {
+            _emit(
+              AudioDownloadState(
+                taskId: taskId,
+                label: label,
+                completedItems: done,
+                totalItems: ayahs.length,
+                itemProgress: f,
+                isRunning: true,
+              ),
+            );
+          },
+        );
+        if (!ok) {
+          if (_pauseRequested) return 'تم إيقاف التحميل مؤقتاً (يمكنك الاستئناف لاحقاً).';
+          if (_cancelRequested) return null;
+          _emit(null);
+          return 'تعذّر تحميل الآية $sura:$aya. تحقق من الاتصال بالإنترنت.';
+        }
+        done++;
+        _emit(
+          AudioDownloadState(
+            taskId: taskId,
+            label: label,
+            completedItems: done,
+            totalItems: ayahs.length,
+            isRunning: true,
+          ),
+        );
+      }
+
+      if (!_pauseRequested) _emit(null);
+      return null;
+    } finally {
+      _isBatchRunning = false;
+    }
   }
 
   /// Downloads one or more full surah MP3s for [reciter] + [moshaf].
@@ -352,6 +372,9 @@ class AudioDownloadService {
     required bool wifiOnly,
     int requiredFreeMb = 25,
   }) async {
+    if (_isBatchRunning) {
+      return 'يوجد تحميل جارٍ بالفعل. أوقفه أولاً أو انتظر اكتماله.';
+    }
     final policyErr = await checkNetworkPolicy(wifiOnly: wifiOnly);
     if (policyErr != null) return policyErr;
 
@@ -360,60 +383,65 @@ class AudioDownloadService {
       return 'المساحة الفارغة غير كافية ($freeMb ميجابايت متاح، مطلوب على الأقل $requiredFreeMb ميجابايت).';
     }
 
+    _isBatchRunning = true;
     _cancelRequested = false;
     _pauseRequested = false;
     final taskId = 'surah_${reciter.id}_${moshaf.id}';
 
     var done = 0;
-    _emit(
-      AudioDownloadState(
-        taskId: taskId,
-        label: label,
-        completedItems: 0,
-        totalItems: surahs.length,
-        isRunning: true,
-      ),
-    );
-
-    for (final sura in surahs) {
-      if (_cancelRequested || _pauseRequested) break;
-      final dest = await surahFile(reciter.id, moshaf.id, sura);
-      final ok = await downloadFileWithResume(
-        url: Uri.parse(moshaf.surahUrl(sura)),
-        destination: dest,
-        onFraction: (f) {
-          _emit(
-            AudioDownloadState(
-              taskId: taskId,
-              label: label,
-              completedItems: done,
-              totalItems: surahs.length,
-              itemProgress: f,
-              isRunning: true,
-            ),
-          );
-        },
-      );
-      if (!ok) {
-        if (_pauseRequested) return 'تم إيقاف التحميل مؤقتاً (يمكنك الاستئناف لاحقاً).';
-        if (_cancelRequested) return null;
-        _emit(null);
-        return 'تعذّر تحميل سورة رقم $sura. تحقق من الاتصال بالإنترنت.';
-      }
-      done++;
+    try {
       _emit(
         AudioDownloadState(
           taskId: taskId,
           label: label,
-          completedItems: done,
+          completedItems: 0,
           totalItems: surahs.length,
           isRunning: true,
         ),
       );
-    }
 
-    if (!_pauseRequested) _emit(null);
-    return null;
+      for (final sura in surahs) {
+        if (_cancelRequested || _pauseRequested) break;
+        final dest = await surahFile(reciter.id, moshaf.id, sura);
+        final ok = await downloadFileWithResume(
+          url: Uri.parse(moshaf.surahUrl(sura)),
+          destination: dest,
+          onFraction: (f) {
+            _emit(
+              AudioDownloadState(
+                taskId: taskId,
+                label: label,
+                completedItems: done,
+                totalItems: surahs.length,
+                itemProgress: f,
+                isRunning: true,
+              ),
+            );
+          },
+        );
+        if (!ok) {
+          if (_pauseRequested) return 'تم إيقاف التحميل مؤقتاً (يمكنك الاستئناف لاحقاً).';
+          if (_cancelRequested) return null;
+          _emit(null);
+          return 'تعذّر تحميل سورة رقم $sura. تحقق من الاتصال بالإنترنت.';
+        }
+        done++;
+        _emit(
+          AudioDownloadState(
+            taskId: taskId,
+            label: label,
+            completedItems: done,
+            totalItems: surahs.length,
+            isRunning: true,
+          ),
+        );
+      }
+
+      if (!_pauseRequested) _emit(null);
+      return null;
+    } finally {
+      _isBatchRunning = false;
+    }
   }
 
   void dispose() {

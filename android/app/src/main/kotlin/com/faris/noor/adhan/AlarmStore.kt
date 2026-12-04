@@ -9,11 +9,20 @@ import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
 import android.widget.RemoteViews
+import com.batoulapps.adhan.CalculationMethod
+import com.batoulapps.adhan.CalculationParameters
+import com.batoulapps.adhan.Coordinates
+import com.batoulapps.adhan.HighLatitudeRule
+import com.batoulapps.adhan.Madhab
+import com.batoulapps.adhan.PrayerTimes
+import com.batoulapps.adhan.data.DateComponents
 import com.faris.noor.MainActivity
 import com.faris.noor.R
 import com.faris.noor.widgets.WidgetStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
+import java.util.Date
 
 data class ScheduledAlarmEvent(
     val id: Int,
@@ -32,7 +41,7 @@ object AlarmStore {
     private const val KEY_COUNTDOWN_ENABLED = "countdown_notif_enabled"
 
     const val CHANNEL_ALARM = "noor_adhan_alarm_channel"
-    const val CHANNEL_ADHAN_BANNER = "noor_adhan_banner_v2"
+    const val CHANNEL_ADHAN_BANNER = "noor_adhan_banner_v3"
     const val CHANNEL_PRE_ADHAN = "noor_pre_adhan_channel"
     const val CHANNEL_COUNTDOWN = "noor_prayer_bar_v2"
     const val NOTIF_ID_PLAYBACK = 9001
@@ -49,7 +58,7 @@ object AlarmStore {
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "تنبيهات الأذان والإقامة بملء الشاشة"
-            setSound(null, null) // MediaPlayer plays the full audio on STREAM_ALARM
+            setSound(null, null) // MediaPlayer plays the full audio respecting user audio mode
             enableVibration(true)
             vibrationPattern = longArrayOf(0L, 200L, 120L, 200L)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
@@ -57,14 +66,14 @@ object AlarmStore {
 
         val bannerChannel = NotificationChannel(
             CHANNEL_ADHAN_BANNER,
-            "إشعار الأذان العلوي (عائم)",
+            "إشعار الأذان العلوي",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "إشعار علوي عائم عند دخول وقت الصلاة مع أزرار الإيقاف وتسجيل الصلاة"
-            setSound(null, null) // Adhan audio plays via MediaPlayer on STREAM_ALARM
+            description = "إشعار علوي عند دخول وقت الصلاة مع أزرار الإيقاف وتسجيل الصلاة (يحترم الوضع الصامت)"
+            setSound(null, null) // Adhan audio plays via MediaPlayer respecting ringer/DND mode
             enableVibration(true)
-            vibrationPattern = longArrayOf(0L, 240L, 120L, 240L)
-            setBypassDnd(true)
+            vibrationPattern = longArrayOf(0L, 220L, 120L, 220L)
+            setBypassDnd(false)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }
 
@@ -90,6 +99,7 @@ object AlarmStore {
         }
 
         nm.deleteNotificationChannel("noor_countdown_channel")
+        nm.deleteNotificationChannel("noor_adhan_banner_v2")
         nm.createNotificationChannels(
             listOf(alarmChannel, bannerChannel, preChannel, countdownChannel)
         )
@@ -228,7 +238,17 @@ object AlarmStore {
             )
 
             try {
-                if (canExact) {
+                if (event.type == "PRE_ADHAN") {
+                    // Use exact-while-idle for silent Pre-Adhan alerts so they don't hijack
+                    // the OS status-bar "next alarm clock" indicator.
+                    if (canExact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
+                    } else {
+                        am.set(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
+                    }
+                } else if (canExact) {
                     val showIntent = Intent(context, MainActivity::class.java)
                     val showPi = PendingIntent.getActivity(
                         context,
@@ -238,8 +258,10 @@ object AlarmStore {
                     )
                     val clockInfo = AlarmManager.AlarmClockInfo(event.epochMs, showPi)
                     am.setAlarmClock(clockInfo, pi)
-                } else {
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
+                } else {
+                    am.set(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
                 }
             } catch (_: SecurityException) {
                 am.set(AlarmManager.RTC_WAKEUP, event.epochMs, pi)
@@ -353,5 +375,173 @@ object AlarmStore {
             android.app.Notification.FLAG_NO_CLEAR
 
         nm.notify(NOTIF_ID_COUNTDOWN, notif)
+    }
+
+    /**
+     * Ensures at least 3 days of future Adhan/Iqama alarms remain scheduled in AlarmManager.
+     * When [forceRecompute] is true (e.g. boot, timezone/DST change) or remaining horizon
+     * drops below 3 days, recomputes a fresh 7-day rolling schedule natively via
+     * `com.batoulapps.adhan` so alarms never silently expire after 7 days without opening the app.
+     */
+    fun ensureRollingWindowScheduled(context: Context, forceRecompute: Boolean = false) {
+        val now = System.currentTimeMillis()
+        val horizonMs = 3L * 24L * 3600_000L
+        val existing = loadEvents(context)
+        val latestFuture = existing.maxOfOrNull { it.epochMs } ?: 0L
+        if (!forceRecompute && latestFuture >= now + horizonMs) {
+            return
+        }
+
+        val settings = loadSettingsJson(context)
+        if (settings != null) {
+            val recomputed = recomputeSevenDaysNatively(settings)
+            if (recomputed.isNotEmpty()) {
+                cancelAllInAlarmManager(context)
+                saveEvents(context, recomputed)
+                scheduleAllInAlarmManager(context, recomputed)
+                return
+            }
+        }
+        if (existing.isNotEmpty()) {
+            scheduleAllInAlarmManager(context, existing)
+        }
+    }
+
+    fun recomputeSevenDaysNatively(settings: JSONObject): List<ScheduledAlarmEvent> {
+        val lat = settings.optDouble("lat", Double.NaN)
+        val lng = settings.optDouble("lng", Double.NaN)
+        if (lat.isNaN() || lng.isNaN()) return emptyList()
+
+        val coordinates = Coordinates(lat, lng)
+        val params = resolveParameters(settings)
+        val dstOffsetHours = settings.optInt("dstOffsetHours", 0)
+        val dstMs = dstOffsetHours * 3600_000L
+
+        val prayersMeta = listOf(
+            Triple("fajr", "الفجر", 1),
+            Triple("dhuhr", "الظهر", 2),
+            Triple("asr", "العصر", 3),
+            Triple("maghrib", "المغرب", 4),
+            Triple("isha", "العشاء", 5)
+        )
+
+        val now = System.currentTimeMillis()
+        val events = mutableListOf<ScheduledAlarmEvent>()
+        val cal = Calendar.getInstance()
+
+        for (dayOffset in 0 until 7) {
+            val dayCal = (cal.clone() as Calendar).apply {
+                add(Calendar.DAY_OF_YEAR, dayOffset)
+            }
+            val year = dayCal.get(Calendar.YEAR)
+            val month = dayCal.get(Calendar.MONTH) + 1
+            val day = dayCal.get(Calendar.DAY_OF_MONTH)
+            val dateComp = DateComponents(year, month, day)
+            val prayerTimes = PrayerTimes(coordinates, dateComp, params)
+
+            val rawDates: Map<String, Date> = mapOf(
+                "fajr" to prayerTimes.fajr,
+                "dhuhr" to prayerTimes.dhuhr,
+                "asr" to prayerTimes.asr,
+                "maghrib" to prayerTimes.maghrib,
+                "isha" to prayerTimes.isha
+            )
+
+            val daySeed = (year % 100) * 10000 + month * 100 + day
+
+            for ((key, titleAr, pIdx) in prayersMeta) {
+                val baseDate = rawDates[key] ?: continue
+                val pCfg = settings.optJSONObject("prayers")?.optJSONObject(key)
+                val adhanEnabled = pCfg?.optBoolean("adhanEnabled", true) ?: true
+                val iqamaEnabled = pCfg?.optBoolean("iqamaEnabled", true) ?: true
+                val iqamaOffsetMin = pCfg?.optInt("iqamaOffsetMin", defaultIqama(key)) ?: defaultIqama(key)
+                val preAdhanEnabled = pCfg?.optBoolean("preAdhanEnabled", false) ?: false
+                val preAdhanOffsetMin = pCfg?.optInt("preAdhanOffsetMin", 10) ?: 10
+                val minuteAdjust = pCfg?.optInt("minuteAdjustment", 0) ?: 0
+                val adhanSound = pCfg?.optString("adhanSound", "adhan_full") ?: "adhan_full"
+                val iqamaSound = pCfg?.optString("iqamaSound", "iqama_chime") ?: "iqama_chime"
+
+                val adhanEpoch = baseDate.time + dstMs + (minuteAdjust * 60_000L)
+
+                if (preAdhanEnabled && preAdhanOffsetMin > 0) {
+                    val preEpoch = adhanEpoch - (preAdhanOffsetMin * 60_000L)
+                    if (preEpoch > now) {
+                        events.add(
+                            ScheduledAlarmEvent(
+                                id = daySeed * 100 + pIdx * 10 + 1,
+                                type = "PRE_ADHAN",
+                                prayer = key,
+                                prayerTitleAr = titleAr,
+                                epochMs = preEpoch,
+                                sound = "iqama_chime"
+                            )
+                        )
+                    }
+                }
+
+                if (adhanEnabled && adhanEpoch > now) {
+                    events.add(
+                        ScheduledAlarmEvent(
+                            id = daySeed * 100 + pIdx * 10 + 2,
+                            type = "ADHAN",
+                            prayer = key,
+                            prayerTitleAr = titleAr,
+                            epochMs = adhanEpoch,
+                            sound = adhanSound
+                        )
+                    )
+                }
+
+                if (iqamaEnabled && iqamaOffsetMin > 0) {
+                    val iqamaEpoch = adhanEpoch + (iqamaOffsetMin * 60_000L)
+                    if (iqamaEpoch > now) {
+                        events.add(
+                            ScheduledAlarmEvent(
+                                id = daySeed * 100 + pIdx * 10 + 3,
+                                type = "IQAMA",
+                                prayer = key,
+                                prayerTitleAr = titleAr,
+                                epochMs = iqamaEpoch,
+                                sound = iqamaSound
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        return events.sortedBy { it.epochMs }
+    }
+
+    fun resolveParameters(settings: JSONObject?): CalculationParameters {
+        val method = when (settings?.optString("method", "egyptian")) {
+            "ummAlQura" -> CalculationMethod.UMM_AL_QURA
+            "muslimWorldLeague" -> CalculationMethod.MUSLIM_WORLD_LEAGUE
+            "karachi" -> CalculationMethod.KARACHI
+            "dubai" -> CalculationMethod.DUBAI
+            "qatar" -> CalculationMethod.QATAR
+            "kuwait" -> CalculationMethod.KUWAIT
+            "northAmerica" -> CalculationMethod.NORTH_AMERICA
+            "moonsightingCommittee" -> CalculationMethod.MOON_SIGHTING_COMMITTEE
+            else -> CalculationMethod.EGYPTIAN
+        }
+        val params = method.parameters
+        params.madhab = if (settings?.optString("madhab", "shafi") == "hanafi") {
+            Madhab.HANAFI
+        } else {
+            Madhab.SHAFI
+        }
+        params.highLatitudeRule = when (settings?.optString("highLatRule", "middleOfTheNight")) {
+            "seventhOfTheNight" -> HighLatitudeRule.SEVENTH_OF_THE_NIGHT
+            "twilightAngle" -> HighLatitudeRule.TWILIGHT_ANGLE
+            else -> HighLatitudeRule.MIDDLE_OF_THE_NIGHT
+        }
+        return params
+    }
+
+    private fun defaultIqama(prayer: String): Int = when (prayer) {
+        "fajr" -> 20
+        "maghrib" -> 10
+        else -> 15
     }
 }

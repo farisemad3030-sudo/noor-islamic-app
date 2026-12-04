@@ -1,10 +1,12 @@
 package com.faris.noor
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import com.faris.noor.actions.ShareAndMailBridge
 import com.faris.noor.adhan.AdhanBridge
 import com.faris.noor.reminders.ReminderBridge
+import com.faris.noor.updater.AppUpdateBridge
 import com.faris.noor.widgets.WidgetBridge
 import com.faris.noor.widgets.WidgetStore
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -14,6 +16,10 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            // Prevent Xiaomi HyperOS / MIUI ForceDark from inverting Flutter images.
+            window.decorView.isForceDarkAllowed = false
+        }
         captureLaunchRoute(intent)
     }
 
@@ -36,5 +42,6 @@ class MainActivity : AudioServiceActivity() {
         ShareAndMailBridge.register(flutterEngine.dartExecutor.binaryMessenger, this)
         ReminderBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         WidgetBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        AppUpdateBridge.register(flutterEngine.dartExecutor.binaryMessenger, applicationContext)
     }
 }

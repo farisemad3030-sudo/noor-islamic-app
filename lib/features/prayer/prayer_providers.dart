@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/storage/theme_provider.dart';
+import '../../core/utils/arabic_utils.dart';
 import 'adhan_bridge.dart';
 import 'alarm_scheduler.dart';
 import 'prayer_models.dart';
@@ -192,11 +193,12 @@ class PrayedTrackerNotifier extends Notifier<Set<String>> {
   }
 
   static String keyFor(DateTime day, FardPrayer prayer) {
-    final y = day.year.toString().padLeft(4, '0');
-    final m = day.month.toString().padLeft(2, '0');
-    final d = day.day.toString().padLeft(2, '0');
-    return '$y-$m-$d:${prayer.key}';
+    return '${ArabicUtils.formatDayKey(day)}:${prayer.key}';
   }
+
+  /// Re-syncs any lock-screen or banner `صلّيت ✓` check-ins recorded natively
+  /// while the app was backgrounded.
+  Future<void> syncFromNative() => _consumeNativeLockScreenLogs();
 
   Future<void> toggle(DateTime day, FardPrayer prayer) async {
     final k = keyFor(day, prayer);

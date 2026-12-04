@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
+import '../../core/platform/noor_actions_client.dart';
 import '../../core/theme/app_colors.dart';
 import '../prayer/prayer_providers.dart';
 import 'extras_models.dart';
@@ -59,11 +60,28 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
 
   double? _smoothedHeading;
   bool _wasAligned = false;
+  double _declinationDegrees = 0.0;
+  double _currentQiblaBearing = 0.0;
+  (double, double)? _lastDeclinationCoords;
 
   @override
   void initState() {
     super.initState();
     _initSensors();
+  }
+
+  void _syncDeclinationIfNeeded(double lat, double lng) {
+    final coords = (lat, lng);
+    if (_lastDeclinationCoords == coords) return;
+    _lastDeclinationCoords = coords;
+    unawaited(() async {
+      final decl = await const NoorActionsClient().getMagneticDeclination(
+        latitude: lat,
+        longitude: lng,
+      );
+      if (!mounted) return;
+      _declinationDegrees = decl;
+    }());
   }
 
   /// Shortest-path low-pass angular filter so crossing 0°/360° never spins backward.
@@ -100,7 +118,20 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
               return;
             }
             final prev = _telemetry.value;
-            final nextHeading = _smoothHeading(raw);
+            final trueHeading = QiblaMath.magneticToTrueHeading(
+              raw,
+              _declinationDegrees,
+            );
+            final nextHeading = _smoothHeading(trueHeading);
+            final aligned = QiblaMath.isAligned(
+              qiblaBearing: _currentQiblaBearing,
+              heading: nextHeading,
+            );
+            if (aligned && !_wasAligned) {
+              HapticFeedback.mediumImpact();
+            }
+            _wasAligned = aligned;
+
             if (prev.heading == nextHeading &&
                 prev.accuracy == event.accuracy &&
                 !prev.compassUnavailable) {
@@ -164,6 +195,8 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
       settings.latitude,
       settings.longitude,
     );
+    _currentQiblaBearing = qiblaBearing;
+    _syncDeclinationIfNeeded(settings.latitude, settings.longitude);
     final distanceKm = QiblaMath.distanceToMakkahKm(
       settings.latitude,
       settings.longitude,
@@ -259,10 +292,6 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
                     qiblaBearing: qiblaBearing,
                     heading: heading,
                   );
-              if (aligned && !_wasAligned) {
-                HapticFeedback.mediumImpact();
-              }
-              _wasAligned = aligned;
 
               final relativeAngle = hasLiveHeading
                   ? QiblaMath.relativeQiblaAngle(
@@ -309,7 +338,8 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
                         _StatusChip(
                           icon: Icons.speed_rounded,
                           label: _accuracyLabel(t.accuracy!),
-                          color: t.accuracy! >= 15
+                          color: QiblaMath.classifyAccuracy(t.accuracy) ==
+                                  QiblaAccuracyLevel.high
                               ? AppColors.success
                               : AppColors.warning,
                         ),
@@ -469,9 +499,11 @@ class _QiblaScreenState extends ConsumerState<QiblaScreen> {
   }
 
   String _accuracyLabel(double accuracy) {
-    if (accuracy >= 15) return 'دقة البوصلة: جيدة';
-    if (accuracy >= 5) return 'دقة البوصلة: متوسطة';
-    return 'الدقة منخفضة — يُنصح بالمعايرة';
+    return switch (QiblaMath.classifyAccuracy(accuracy)) {
+      QiblaAccuracyLevel.high => 'دقة البوصلة: جيدة',
+      QiblaAccuracyLevel.medium => 'دقة البوصلة: متوسطة',
+      QiblaAccuracyLevel.low => 'الدقة منخفضة — يُنصح بالمعايرة',
+    };
   }
 
   void _showCalibrationDialog(BuildContext context) {
@@ -568,6 +600,37 @@ class _QiblaCompassPainter extends CustomPainter {
   final Color primaryColor;
   final Color textColor;
 
+  static final Map<int, List<(double, TextPainter)>> _cardinalPainterCache = {};
+
+  static List<(double, TextPainter)> _getCardinalPainters(Color textColor) {
+    return _cardinalPainterCache.putIfAbsent(textColor.toARGB32(), () {
+      final cardinals = [
+        (0.0, 'ش', AppColors.danger),
+        (90.0, 'ق', textColor),
+        (180.0, 'ج', textColor),
+        (270.0, 'غ', textColor),
+      ];
+      return cardinals
+          .map(
+            (item) => (
+              item.$1,
+              TextPainter(
+                text: TextSpan(
+                  text: item.$2,
+                  style: TextStyle(
+                    color: item.$3,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                textDirection: TextDirection.rtl,
+              )..layout(),
+            ),
+          )
+          .toList(growable: false);
+    });
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height / 2);
@@ -612,30 +675,13 @@ class _QiblaCompassPainter extends CustomPainter {
       canvas.drawLine(inner, outer, tickPaint);
     }
 
-    // Arabic Cardinal labels (N/E/S/W)
-    final cardinals = [
-      (0.0, 'ش', AppColors.danger),
-      (90.0, 'ق', textColor),
-      (180.0, 'ج', textColor),
-      (270.0, 'غ', textColor),
-    ];
-    for (final (deg, label, color) in cardinals) {
+    // Arabic Cardinal labels (N/E/S/W) using pre-laid-out cached TextPainters
+    for (final (deg, tp) in _getCardinalPainters(textColor)) {
       final rad = (deg - 90) * math.pi / 180.0;
       final pos = Offset(
         math.cos(rad) * (radius - 28),
         math.sin(rad) * (radius - 28),
       );
-      final tp = TextPainter(
-        text: TextSpan(
-          text: label,
-          style: TextStyle(
-            color: color,
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        textDirection: TextDirection.rtl,
-      )..layout();
       tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
     }
 

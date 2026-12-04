@@ -1,6 +1,7 @@
 import 'package:adhan_dart/adhan_dart.dart';
 import 'package:hijri/hijri_calendar.dart';
 
+import '../../core/utils/arabic_utils.dart';
 import 'prayer_models.dart';
 
 /// Pure, 100% offline prayer times, Qibla bearing, and Hijri calendar service.
@@ -185,13 +186,6 @@ class PrayerTimesService {
     return '$hours:$minutes:$seconds';
   }
 
-  static String toEasternArabicDigits(String input) {
-    const western = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-    const eastern = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-    var out = input;
-    for (var i = 0; i < 10; i++) {
-      out = out.replaceAll(western[i], eastern[i]);
-    }
-    return out;
-  }
+  static String toEasternArabicDigits(String input) =>
+      ArabicUtils.toArabicDigits(input);
 }

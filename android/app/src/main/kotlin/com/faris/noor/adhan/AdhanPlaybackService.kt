@@ -8,10 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.view.View
 import android.widget.RemoteViews
 import com.faris.noor.R
 import java.text.SimpleDateFormat
@@ -22,11 +25,20 @@ class AdhanPlaybackService : Service() {
 
     private var mediaPlayer: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var audioFocusRequest: AudioFocusRequest? = null
+    private var legacyAudioFocusListener: AudioManager.OnAudioFocusChangeListener? = null
 
     companion object {
         const val ACTION_START = "com.faris.noor.ACTION_ADHAN_START"
         const val ACTION_STOP = "com.faris.noor.ACTION_ADHAN_STOP"
         const val ACTION_PRAYED = "com.faris.noor.ACTION_ADHAN_PRAYED"
+
+        const val AUDIO_MODE_RESPECT_SILENT = "respect_silent"
+        const val AUDIO_MODE_FAJR_ALARM_ONLY = "fajr_alarm_only"
+        const val AUDIO_MODE_ALWAYS_ALARM = "always_alarm"
+
+        @Volatile
+        private var isServiceRunning: Boolean = false
 
         fun start(
             context: Context,
@@ -34,7 +46,8 @@ class AdhanPlaybackService : Service() {
             prayer: String,
             prayerTitleAr: String,
             sound: String,
-            displayStyle: String? = null
+            displayStyle: String? = null,
+            audioMode: String? = null
         ) {
             val intent = Intent(context, AdhanPlaybackService::class.java).apply {
                 action = ACTION_START
@@ -45,6 +58,9 @@ class AdhanPlaybackService : Service() {
                 if (displayStyle != null) {
                     putExtra("displayStyle", displayStyle)
                 }
+                if (audioMode != null) {
+                    putExtra("audioMode", audioMode)
+                }
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
@@ -54,11 +70,23 @@ class AdhanPlaybackService : Service() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, AdhanPlaybackService::class.java).apply {
-                action = ACTION_STOP
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            nm.cancel(AlarmStore.NOTIF_ID_BANNER)
+            if (!isServiceRunning) {
+                nm.cancel(AlarmStore.NOTIF_ID_PLAYBACK)
+                return
             }
-            context.startService(intent)
+            try {
+                context.stopService(Intent(context, AdhanPlaybackService::class.java))
+            } catch (_: Exception) {
+                // Service already stopped or unreachable from background
+            }
         }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        isServiceRunning = true
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -83,20 +111,70 @@ class AdhanPlaybackService : Service() {
         val prayerTitleAr = intent?.getStringExtra("prayerTitleAr") ?: "الصلاة"
         val sound = intent?.getStringExtra("sound")
             ?: if (type == "IQAMA") "iqama_chime" else "adhan_full"
-        val savedStyle = AlarmStore.loadSettingsJson(this)
-            ?.optString("adhanDisplayStyle", "fullscreen") ?: "fullscreen"
+        val settingsJson = AlarmStore.loadSettingsJson(this)
+        val savedStyle = settingsJson?.optString("adhanDisplayStyle", "fullscreen") ?: "fullscreen"
         val displayStyle = intent?.getStringExtra("displayStyle") ?: savedStyle
         val isBannerOnly = displayStyle == "banner"
 
+        val savedAudioMode = settingsJson?.optString("adhanAudioMode", AUDIO_MODE_RESPECT_SILENT)
+            ?: AUDIO_MODE_RESPECT_SILENT
+        val audioMode = intent?.getStringExtra("audioMode") ?: savedAudioMode
+
+        val useAlarmStream = when (audioMode) {
+            AUDIO_MODE_ALWAYS_ALARM -> true
+            AUDIO_MODE_FAJR_ALARM_ONLY -> prayer == "fajr" && type == "ADHAN"
+            else -> false
+        }
+        val shouldPlayAudio = useAlarmStream || !isPhoneSilencedOrDnd()
+
         AlarmStore.ensureChannels(this)
+        val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        // Always clear any legacy secondary banner ID so ONLY ONE notification ever appears.
+        nm.cancel(AlarmStore.NOTIF_ID_BANNER)
+
+        if (!shouldPlayAudio) {
+            // Phone is on Silent / Vibrate / DND (e.g. during a lecture) and user respects silent mode.
+            // Satisfy Android's startForegroundService contract, then detach and leave ONE quiet
+            // auto-cancellable notification with no lingering foreground service or sound.
+            val quietNotif = buildAdhanNotification(
+                type = type,
+                prayer = prayer,
+                prayerTitleAr = prayerTitleAr,
+                isBannerOnly = true,
+                isAudioPlaying = false,
+                useAlarmStream = false
+            )
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    AlarmStore.NOTIF_ID_PLAYBACK,
+                    quietNotif,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                )
+            } else {
+                startForeground(AlarmStore.NOTIF_ID_PLAYBACK, quietNotif)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(STOP_FOREGROUND_DETACH)
+            } else {
+                @Suppress("DEPRECATION")
+                stopForeground(false)
+            }
+            nm.notify(AlarmStore.NOTIF_ID_PLAYBACK, quietNotif)
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
         acquireWakeLock()
 
-        val notification = buildForegroundNotification(
+        // Single unified foreground notification (ID = 9001) — eliminates duplicate Adhan alerts
+        // and uses standard Android notification actions for large, unclipped 48dp touch targets.
+        val notification = buildAdhanNotification(
             type = type,
             prayer = prayer,
             prayerTitleAr = prayerTitleAr,
             isBannerOnly = isBannerOnly,
-            asHeadsUpPopup = false
+            isAudioPlaying = true,
+            useAlarmStream = useAlarmStream
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
@@ -108,20 +186,7 @@ class AdhanPlaybackService : Service() {
             startForeground(AlarmStore.NOTIF_ID_PLAYBACK, notification)
         }
 
-        if (isBannerOnly) {
-            // Post a fresh non-ongoing high-importance heads-up banner so MIUI & Android 12+
-            // always pop the floating banner down immediately at the top of the screen.
-            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.cancel(AlarmStore.NOTIF_ID_BANNER)
-            val headsUp = buildForegroundNotification(
-                type = type,
-                prayer = prayer,
-                prayerTitleAr = prayerTitleAr,
-                isBannerOnly = true,
-                asHeadsUpPopup = true
-            )
-            nm.notify(AlarmStore.NOTIF_ID_BANNER, headsUp)
-        } else {
+        if (!isBannerOnly) {
             // Launch lock-screen overlay activity when user chose Full-Screen style
             try {
                 val activityIntent = Intent(this, AdhanActivity::class.java).apply {
@@ -136,12 +201,11 @@ class AdhanPlaybackService : Service() {
             }
         }
 
-        startAudioPlayback(sound)
+        startAudioPlayback(soundKey = sound, useAlarmStream = useAlarmStream)
         return START_NOT_STICKY
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
-        // Ensure scheduled future alarms survive when user swipes app from Recents
         val existing = AlarmStore.loadEvents(applicationContext)
         if (existing.isNotEmpty()) {
             AlarmStore.scheduleAllInAlarmManager(applicationContext, existing)
@@ -149,12 +213,37 @@ class AdhanPlaybackService : Service() {
         super.onTaskRemoved(rootIntent)
     }
 
-    private fun buildForegroundNotification(
+    private fun isPhoneSilencedOrDnd(): Boolean {
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (am.ringerMode != AudioManager.RINGER_MODE_NORMAL) {
+                return true
+            }
+            if (am.getStreamVolume(AudioManager.STREAM_NOTIFICATION) <= 0) {
+                return true
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                val filter = nm.currentInterruptionFilter
+                if (filter != NotificationManager.INTERRUPTION_FILTER_ALL &&
+                    filter != NotificationManager.INTERRUPTION_FILTER_UNKNOWN
+                ) {
+                    return true
+                }
+            }
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildAdhanNotification(
         type: String,
         prayer: String,
         prayerTitleAr: String,
         isBannerOnly: Boolean,
-        asHeadsUpPopup: Boolean
+        isAudioPlaying: Boolean,
+        useAlarmStream: Boolean
     ): Notification {
         val openTargetIntent = if (isBannerOnly) {
             Intent(this, com.faris.noor.MainActivity::class.java).apply {
@@ -170,7 +259,7 @@ class AdhanPlaybackService : Service() {
         }
         val contentPi = PendingIntent.getActivity(
             this,
-            if (asHeadsUpPopup) 9020 else 9010,
+            9010,
             openTargetIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
@@ -201,10 +290,10 @@ class AdhanPlaybackService : Service() {
         } else {
             "حان الآن أذان $prayerTitleAr"
         }
-        val subtitle = if (type == "IQAMA") {
-            "حان الآن موعد إقامة الصلاة"
-        } else {
-            "حيّ على الصلاة · حيّ على الفلاح"
+        val subtitle = when {
+            !isAudioPlaying -> "تم كتم الصوت احتراماً للوضع الصامت"
+            type == "IQAMA" -> "حان الآن موعد إقامة الصلاة"
+            else -> "حيّ على الصلاة · حيّ على الفلاح"
         }
 
         val channelId = if (isBannerOnly) {
@@ -220,17 +309,23 @@ class AdhanPlaybackService : Service() {
             Notification.Builder(this)
         }
 
-        val stopAction = Notification.Action.Builder(
-            android.R.drawable.ic_media_pause,
-            "إيقاف الأذان",
-            stopPi
-        ).build()
+        val compactViews = RemoteViews(packageName, R.layout.notif_adhan_compact).apply {
+            setTextViewText(R.id.tv_compact_title, title)
+            setTextViewText(R.id.tv_compact_subtitle, subtitle)
+            setOnClickPendingIntent(R.id.btn_compact_stop, stopPi)
+            setOnClickPendingIntent(R.id.btn_compact_prayed, prayedPi)
+            setViewVisibility(R.id.btn_compact_stop, if (isAudioPlaying) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.btn_compact_prayed, if (isAudioPlaying) View.GONE else View.VISIBLE)
+        }
 
-        val prayedAction = Notification.Action.Builder(
-            android.R.drawable.checkbox_on_background,
-            "صلّيت ✓",
-            prayedPi
-        ).build()
+        val expandedViews = RemoteViews(packageName, R.layout.notif_adhan_banner).apply {
+            setTextViewText(R.id.tv_banner_title, title)
+            setTextViewText(R.id.tv_banner_subtitle, subtitle)
+            setOnClickPendingIntent(R.id.btn_banner_stop, stopPi)
+            setOnClickPendingIntent(R.id.btn_banner_prayed, prayedPi)
+            setViewVisibility(R.id.btn_banner_stop, if (isAudioPlaying) View.VISIBLE else View.GONE)
+            setViewVisibility(R.id.btn_banner_prayed, View.VISIBLE)
+        }
 
         builder
             .setSmallIcon(R.drawable.ic_noor_notif)
@@ -238,33 +333,24 @@ class AdhanPlaybackService : Service() {
             .setContentText(subtitle)
             .setTicker(title)
             .setColor(0xFF0B3D2E.toInt())
-            .setCategory(if (isBannerOnly) Notification.CATEGORY_CALL else Notification.CATEGORY_ALARM)
+            .setCategory(if (useAlarmStream) Notification.CATEGORY_ALARM else Notification.CATEGORY_REMINDER)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setOngoing(!asHeadsUpPopup)
-            .setAutoCancel(asHeadsUpPopup)
+            .setOngoing(isAudioPlaying && !isBannerOnly)
+            .setAutoCancel(!isAudioPlaying)
             .setOnlyAlertOnce(false)
-            .setGroup(if (asHeadsUpPopup) "noor_adhan_banner_popup" else "noor_adhan_fg_service")
-            .setGroupAlertBehavior(Notification.GROUP_ALERT_ALL)
             .setContentIntent(contentPi)
+            .setDeleteIntent(stopPi)
+            .setCustomContentView(compactViews)
+            .setCustomBigContentView(expandedViews)
+            .setCustomHeadsUpContentView(expandedViews)
 
-        if (isBannerOnly) {
-            // Custom branded emerald & gold floating Adhan banner layout
-            val bannerViews = RemoteViews(packageName, R.layout.notif_adhan_banner)
-            bannerViews.setTextViewText(R.id.tv_banner_title, title)
-            bannerViews.setTextViewText(R.id.tv_banner_subtitle, subtitle)
-            bannerViews.setOnClickPendingIntent(R.id.btn_banner_prayed, prayedPi)
-            bannerViews.setOnClickPendingIntent(R.id.btn_banner_stop, stopPi)
-            bannerViews.setOnClickPendingIntent(R.id.banner_root, contentPi)
-            builder
-                .setCustomContentView(bannerViews)
-                .setCustomHeadsUpContentView(bannerViews)
-                .setCustomBigContentView(bannerViews)
-        } else {
-            builder
-                .setStyle(Notification.BigTextStyle().bigText(subtitle))
-                .addAction(prayedAction)
-                .addAction(stopAction)
-                .setFullScreenIntent(contentPi, true)
+        if (!isBannerOnly && isAudioPlaying) {
+            builder.setFullScreenIntent(contentPi, true)
+        }
+
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            builder.setPriority(Notification.PRIORITY_HIGH)
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -274,10 +360,13 @@ class AdhanPlaybackService : Service() {
         return builder.build()
     }
 
-    private fun startAudioPlayback(soundKey: String) {
+    private fun startAudioPlayback(soundKey: String, useAlarmStream: Boolean) {
         releaseMediaPlayer()
         val rawResId = when (soundKey) {
-            "adhan_short" -> R.raw.adhan_short
+            "adhan_makkah" -> R.raw.adhan_makkah
+            "adhan_alafasy" -> R.raw.adhan_alafasy
+            "iqama_short_1", "adhan_short" -> R.raw.iqama_short_1
+            "iqama_short_2" -> R.raw.iqama_short_2
             "iqama_chime" -> R.raw.iqama_chime
             else -> R.raw.adhan_full
         }
@@ -287,13 +376,17 @@ class AdhanPlaybackService : Service() {
                 stopPlaybackAndService()
                 return
             }
+            val attrs = AudioAttributes.Builder()
+                .setUsage(
+                    if (useAlarmStream) AudioAttributes.USAGE_ALARM
+                    else AudioAttributes.USAGE_NOTIFICATION
+                )
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            requestAdhanAudioFocus(attrs, useAlarmStream)
+
             val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ALARM)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build()
-            )
+            mp.setAudioAttributes(attrs)
             mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             afd.close()
             mp.isLooping = false
@@ -309,6 +402,48 @@ class AdhanPlaybackService : Service() {
             mediaPlayer = mp
         } catch (_: Exception) {
             stopPlaybackAndService()
+        }
+    }
+
+    private fun requestAdhanAudioFocus(attrs: AudioAttributes, useAlarmStream: Boolean) {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setWillPauseWhenDucked(false)
+                    .build()
+                audioFocusRequest = req
+                am.requestAudioFocus(req)
+            } else {
+                @Suppress("DEPRECATION")
+                val listener = AudioManager.OnAudioFocusChangeListener { }
+                legacyAudioFocusListener = listener
+                @Suppress("DEPRECATION")
+                am.requestAudioFocus(
+                    listener,
+                    if (useAlarmStream) AudioManager.STREAM_ALARM else AudioManager.STREAM_NOTIFICATION,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                )
+            }
+        } catch (_: Exception) {
+            // Best-effort audio focus request
+        }
+    }
+
+    private fun abandonAdhanAudioFocus() {
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                audioFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+                audioFocusRequest = null
+            } else {
+                @Suppress("DEPRECATION")
+                legacyAudioFocusListener?.let { am.abandonAudioFocus(it) }
+                legacyAudioFocusListener = null
+            }
+        } catch (_: Exception) {
         }
     }
 
@@ -335,9 +470,10 @@ class AdhanPlaybackService : Service() {
         } catch (_: Exception) {
         }
         mediaPlayer = null
+        abandonAdhanAudioFocus()
     }
 
-    private fun stopPlaybackAndService() {
+    private fun cleanupPlaybackState() {
         releaseMediaPlayer()
         try {
             if (wakeLock?.isHeld == true) {
@@ -349,6 +485,10 @@ class AdhanPlaybackService : Service() {
         sendBroadcast(Intent("com.faris.noor.ACTION_ADHAN_DISMISSED").setPackage(packageName))
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(AlarmStore.NOTIF_ID_BANNER)
+    }
+
+    private fun stopPlaybackAndService() {
+        cleanupPlaybackState()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
@@ -359,13 +499,8 @@ class AdhanPlaybackService : Service() {
     }
 
     override fun onDestroy() {
-        releaseMediaPlayer()
-        try {
-            if (wakeLock?.isHeld == true) {
-                wakeLock?.release()
-            }
-        } catch (_: Exception) {
-        }
+        isServiceRunning = false
+        cleanupPlaybackState()
         super.onDestroy()
     }
 }

@@ -57,16 +57,12 @@
       "bytes": 413480
     },
     "assets/fonts/UthmanicHafs.ttf": {
-      "sha256": "aa68bffce289b4c0ebac68e90502eb69e42356abcd1603cb2b8e99c2c723f145",
-      "bytes": 297700
+      "sha256": "a0636e68e375af9552470d67773936f54d536e6586ce2608311b2fe7f9cbec3a",
+      "bytes": 242368
     },
     "assets/fonts/SurahNames.ttf": {
       "sha256": "2d4678ef53ef76c361c32c13a9ad26317b8f8219089ab5822aafa6ed5d17502a",
       "bytes": 580388
-    },
-    "assets/fonts/SurahHeader.ttf": {
-      "sha256": "de261a309bdd42262e1a268d5ead56b6ea8366cd59124baedea3903561d7370b",
-      "bytes": 1832408
     }
   }
 }

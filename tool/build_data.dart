@@ -9,10 +9,12 @@ import 'quran_data_builder.dart';
 /// Build-time data verification & manifest generator for Noor (نور).
 ///
 /// Usage:
-///   dart run tool/build_data.dart           # downloads from HTTPS, validates, writes azkar.json + MANIFEST.json
-///   dart run tool/build_data.dart --offline # validates existing local assets & refreshes MANIFEST.json
+///   dart run tool/build_data.dart               # downloads from HTTPS, validates, writes assets + MANIFEST.json
+///   dart run tool/build_data.dart --offline     # validates existing local assets & refreshes MANIFEST.json
+///   dart run tool/build_data.dart --verify-only # strictly verifies local assets against committed MANIFEST.json without modifying it
 Future<void> main(List<String> args) async {
-  final offline = args.contains('--offline');
+  final verifyOnly = args.contains('--verify-only');
+  final offline = verifyOnly || args.contains('--offline');
   final root = Directory.current;
   final sourcesFile = File('${root.path}/tool/sources.yaml');
   if (!sourcesFile.existsSync()) {
@@ -142,7 +144,6 @@ Future<void> main(List<String> args) async {
     'assets/fonts/Amiri-Bold.ttf',
     'assets/fonts/UthmanicHafs.ttf',
     'assets/fonts/SurahNames.ttf',
-    'assets/fonts/SurahHeader.ttf',
   ];
 
   final entries = <String, Map<String, dynamic>>{};
@@ -186,6 +187,47 @@ Future<void> main(List<String> args) async {
   };
 
   final manifestFile = File('${dataDir.path}/MANIFEST.json');
+  if (verifyOnly) {
+    if (!manifestFile.existsSync()) {
+      stderr.writeln('ERROR: assets/data/MANIFEST.json missing.');
+      exitCode = 2;
+      return;
+    }
+    final committed =
+        jsonDecode(manifestFile.readAsStringSync(encoding: utf8))
+            as Map<String, dynamic>;
+    final committedFiles =
+        committed['files'] as Map<String, dynamic>? ?? const {};
+    var mismatches = 0;
+    if (committedFiles.length != entries.length) {
+      stderr.writeln(
+        'ERROR: MANIFEST.json tracks ${committedFiles.length} files, expected ${entries.length}.',
+      );
+      mismatches++;
+    }
+    for (final entry in entries.entries) {
+      final expected = committedFiles[entry.key] as Map<String, dynamic>?;
+      if (expected == null) {
+        stderr.writeln('ERROR: Missing in MANIFEST.json: ${entry.key}');
+        mismatches++;
+        continue;
+      }
+      if (expected['sha256'] != entry.value['sha256'] ||
+          expected['bytes'] != entry.value['bytes']) {
+        stderr.writeln('ERROR: Integrity mismatch for ${entry.key}');
+        mismatches++;
+      }
+    }
+    if (mismatches > 0) {
+      exitCode = 1;
+      return;
+    }
+    stdout.writeln(
+      'Verified assets/data/MANIFEST.json (${entries.length} assets match SHA-256 & byte lengths).',
+    );
+    return;
+  }
+
   const encoder = JsonEncoder.withIndent('  ');
   manifestFile.writeAsStringSync('${encoder.convert(manifest)}\n', encoding: utf8);
   stdout.writeln(

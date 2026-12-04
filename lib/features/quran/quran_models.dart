@@ -1,17 +1,7 @@
+import '../../core/utils/arabic_utils.dart';
+
 /// Converts Western digits `0..9` into Eastern Arabic-Indic digits `٠..٩`.
-String toArabicDigits(Object value) {
-  const digits = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
-  final raw = value.toString();
-  final buf = StringBuffer();
-  for (final code in raw.runes) {
-    if (code >= 48 && code <= 57) {
-      buf.write(digits[code - 48]);
-    } else {
-      buf.writeCharCode(code);
-    }
-  }
-  return buf.toString();
-}
+String toArabicDigits(Object value) => ArabicUtils.toArabicDigits(value);
 
 /// Returns the traditional Arabic Juz title (`الجزء الأول` .. `الجزء الثلاثون`).
 String juzTitleAr(int juz) {
@@ -69,6 +59,44 @@ String normalizeArabicSearchText(String input) {
       .replaceAll('ـٔ', '')
       .replaceAll('ء', '');
   return s.replaceAll(RegExp(r'\s+'), ' ').trim();
+}
+
+/// Display-only helper that adapts canonical Tanzil Uthmani Unicode for the
+/// official King Fahd Complex (`KFGQPC Uthmanic Script HAFS` — عثمان طه) font:
+/// - Maps Tanzil sukun (`U+0652`) -> Mushaf head-of-khah sukun (`U+06E1`).
+/// - Maps Tanzil rounded zero (`U+06DF`) -> KFGQPC rounded zero (`U+0652`) so
+///   words like `وَءَاتُوا۟` and `خُذُوا۟` never render dotted circles.
+/// - Maps Tanzil tanwin + iqlab meem (`ٌۢ`, `ًۢ`, `ٍۭ`) -> KFGQPC single vowel
+///   + iqlab meem (`ُۢ`, `َۢ`, `ِۭ`), matching the printed Madinah Mushaf across
+///   all 339 tanwin-iqlab positions (e.g. `أَمْوَٰتُۢ` in 2:154).
+/// - Maps the 2 single-occurrence marks (`52:37` `U+06E3` -> `U+06DC`,
+///   `12:11` `U+06EB` -> `U+06EC`) to their KFGQPC v18 glyph slots.
+/// - Inserts connecting Tatweel (`ـ`, `U+0640`) between fatha (`U+064E`) and
+///   superscript alef + maddah (`U+0670 U+0653`) on dual-joining letters
+///   (e.g. `فَأُو۟لَـٰٓئِكَ`, `يَـٰٓأَيُّهَا`, `هَـٰٓؤُلَآءِ`, `ٱلتَّـٰٓئِبُونَ`),
+///   matching KFGQPC's Madinah Mushaf encoding so fatha and maddah never collide.
+/// - Glues Quranic waqf marks (`ۖ ۗ ۘ ۙ ۚ ۛ`, `U+06D6..U+06DB`) to the preceding
+///   word using No-Break Space (`U+00A0`, natively present in `UthmanicHafs`).
+///
+/// Purely display-time: NEVER mutates `quran.db`, search index, or clipboard text.
+final RegExp _kfgqpcDualJoinFathaMaddahRe = RegExp(
+  r'([بتثجحخسشصضطظعغفقكلمنهيئ]\u0651?\u064E)(?=\u0670\u0653)',
+);
+
+String formatQuranTextForDisplay(String raw) {
+  final adapted = raw
+      .replaceAll('\u0652', '\u06E1')
+      .replaceAll('\u06DF', '\u0652')
+      .replaceAll('\u064C\u06E2', '\u064F\u06E2')
+      .replaceAll('\u064B\u06E2', '\u064E\u06E2')
+      .replaceAll('\u064D\u06ED', '\u0650\u06ED')
+      .replaceAll('\u06E3', '\u06DC')
+      .replaceAll('\u06EB', '\u06EC')
+      .replaceAllMapped(_kfgqpcDualJoinFathaMaddahRe, (m) => '${m[1]}\u0640');
+  return adapted.replaceAllMapped(
+    RegExp(r' ([\u06D6-\u06DB])'),
+    (m) => '\u00A0${m[1]}',
+  );
 }
 
 /// Strips Tanzil's leading Basmala from ayah 1 of surahs 2..114 (excluding 9)

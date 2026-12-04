@@ -5,14 +5,83 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/l10n/app_strings.dart';
 import '../../core/router.dart';
 import '../../core/storage/theme_provider.dart';
+import '../../core/update/app_update_dialog.dart';
+import '../../core/update/app_update_service.dart';
 
-class MoreScreen extends ConsumerWidget {
+class MoreScreen extends ConsumerStatefulWidget {
   const MoreScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MoreScreen> createState() => _MoreScreenState();
+}
+
+class _MoreScreenState extends ConsumerState<MoreScreen> {
+  bool _checkingUpdate = false;
+
+  Future<void> _handleManualUpdateCheck() async {
+    if (_checkingUpdate) return;
+    setState(() => _checkingUpdate = true);
+    try {
+      final result = await ref
+          .read(appUpdateServiceProvider)
+          .checkForUpdate(force: true);
+      if (!mounted) return;
+      switch (result.status) {
+        case AppUpdateStatus.updateAvailable:
+          final release = result.release!;
+          await showAppUpdateDialog(
+            context,
+            ref,
+            release,
+            currentVersion: result.currentVersion,
+          );
+        case AppUpdateStatus.upToDate:
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'أنت تستخدم أحدث إصدار من تطبيق نور (v${result.currentVersion})',
+              ),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        case AppUpdateStatus.noReleaseYet:
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'الإصدار الحالي v${result.currentVersion} — لا توجد إصدارات منشورة على GitHub بعد.',
+              ),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        case AppUpdateStatus.offlineOrError:
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'تعذّر التحقق من التحديثات. تأكد من اتصالك بالإنترنت وحاول مجدداً.',
+              ),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        case AppUpdateStatus.skippedThrottled:
+          break;
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _checkingUpdate = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final themeMode = ref.watch(themeModeProvider);
+    final versionAsync = ref.watch(installedAppVersionProvider);
+    final versionSubtitle = versionAsync.when(
+      data: (v) => 'الإصدار الحالي ${v.displayLabel} · تحميل وتثبيت مباشر عبر GitHub',
+      loading: () => 'التحقق من توفر إصدار جديد عبر GitHub',
+      error: (_, _) => 'التحقق من توفر إصدار جديد عبر GitHub',
+    );
 
     return Scaffold(
       appBar: AppBar(title: const Text(AppStrings.moreTitle)),
@@ -152,6 +221,22 @@ class MoreScreen extends ConsumerWidget {
                   subtitle: 'المصادر الشرعية، التراخيص، وميثاق الخصوصية',
                   onTap: () => context.push(AppRoutes.sources),
                 ),
+                const Divider(height: 1),
+                _MoreTile(
+                  icon: Icons.system_update_rounded,
+                  title: 'التحقق من التحديثات',
+                  subtitle: _checkingUpdate
+                      ? 'جارٍ التحقق من آخر إصدار...'
+                      : versionSubtitle,
+                  trailing: _checkingUpdate
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : null,
+                  onTap: _handleManualUpdateCheck,
+                ),
               ],
             ),
           ),
@@ -167,12 +252,14 @@ class _MoreTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.trailing,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -205,10 +292,11 @@ class _MoreTile extends StatelessWidget {
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      trailing: Icon(
-        Icons.chevron_right_rounded,
-        color: theme.colorScheme.onSurfaceVariant,
-      ),
+      trailing: trailing ??
+          Icon(
+            Icons.chevron_right_rounded,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
       onTap: onTap,
     );
   }

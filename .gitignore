@@ -50,6 +50,12 @@ app.*.map.json
 # Local raw downloads, dev-only agent skills, and Kotlin build caches
 quran _faris download/
 skill/
+skills/
 android/.kotlin/
 implementation_plan.pdf
+
+# Android release signing secrets
+android/key.properties
+*.jks
+*.keystore
 

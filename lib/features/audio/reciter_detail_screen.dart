@@ -30,6 +30,46 @@ class _ReciterDetailScreenState extends ConsumerState<ReciterDetailScreen> {
   int _selectedMoshafIndex = 0;
   Set<int> _downloadedSurahs = const {};
   int _reciterBytes = 0;
+  final TextEditingController _surahSearchController = TextEditingController();
+  String _surahQuery = '';
+
+  @override
+  void dispose() {
+    _surahSearchController.dispose();
+    super.dispose();
+  }
+
+  /// Normalizes Arabic-Indic digits (`٠..٩`) to Western ASCII (`0..9`) so users
+  /// can search by surah number in either keyboard layout (`18` or `١٨`).
+  static String _normalizeDigits(String input) {
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    final buf = StringBuffer();
+    for (var i = 0; i < input.length; i++) {
+      final idx = arabicDigits.indexOf(input[i]);
+      buf.write(idx >= 0 ? idx.toString() : input[i]);
+    }
+    return buf.toString();
+  }
+
+  List<int> _filterSurahs(List<int> surahList, Map<int, SurahInfo> surahMap) {
+    final trimmed = _surahQuery.trim();
+    if (trimmed.isEmpty) return surahList;
+    final normQuery = normalizeArabicSearchText(trimmed);
+    final digitQuery = _normalizeDigits(trimmed);
+    return surahList.where((suraNum) {
+      if (suraNum.toString() == digitQuery ||
+          suraNum.toString().contains(digitQuery)) {
+        return true;
+      }
+      final info = surahMap[suraNum];
+      if (info == null) return false;
+      final normName = normalizeArabicSearchText(info.name);
+      final normFull = normalizeArabicSearchText('سورة ${info.name}');
+      return normName.contains(normQuery) ||
+          normFull.contains(normQuery) ||
+          info.tname.toLowerCase().contains(trimmed.toLowerCase());
+    }).toList(growable: false);
+  }
 
   Future<void> _refreshOfflineStatus(int reciterId, int moshafId) async {
     final dl = ref.read(audioDownloadServiceProvider);
@@ -342,14 +382,58 @@ class _ReciterDetailScreenState extends ConsumerState<ReciterDetailScreen> {
                       ),
                     ),
                   ),
+                  // Surah Search Bar
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: TextField(
+                      controller: _surahSearchController,
+                      textDirection: TextDirection.rtl,
+                      decoration: InputDecoration(
+                        hintText: 'ابحث باسم السورة أو رقمها (مثلاً: الكهف، ١٨)',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: _surahQuery.isNotEmpty
+                            ? IconButton(
+                                tooltip: 'مسح البحث',
+                                onPressed: () {
+                                  _surahSearchController.clear();
+                                  setState(() => _surahQuery = '');
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              )
+                            : null,
+                        isDense: true,
+                        filled: true,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      onChanged: (val) => setState(() => _surahQuery = val),
+                    ),
+                  ),
                   // Surah List
                   Expanded(
-                    child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
-                      itemCount: moshaf.surahList.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, idx) {
-                        final suraNum = moshaf.surahList[idx];
+                    child: Builder(
+                      builder: (context) {
+                        final filteredSurahs =
+                            _filterSurahs(moshaf.surahList, surahMap);
+                        if (filteredSurahs.isEmpty) {
+                          return Center(
+                            child: Text(
+                              'لا توجد سورة مطابقة لـ "$_surahQuery"',
+                              style: TextStyle(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontSize: 14,
+                              ),
+                            ),
+                          );
+                        }
+                        return ListView.separated(
+                          padding: const EdgeInsets.fromLTRB(16, 2, 16, 24),
+                          itemCount: filteredSurahs.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 6),
+                          itemBuilder: (context, idx) {
+                            final suraNum = filteredSurahs[idx];
                         final info = surahMap[suraNum];
                         final suraName = info?.name ?? 'سورة $suraNum';
                         final isDownloaded =
@@ -504,6 +588,8 @@ class _ReciterDetailScreenState extends ConsumerState<ReciterDetailScreen> {
                               }
                             },
                           ),
+                        );
+                          },
                         );
                       },
                     ),

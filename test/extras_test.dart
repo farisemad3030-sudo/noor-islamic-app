@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:noor/core/storage/theme_provider.dart';
+import 'package:noor/core/utils/arabic_utils.dart';
 import 'package:noor/features/extras/extras_models.dart';
 import 'package:noor/features/extras/extras_providers.dart';
 import 'package:noor/features/extras/names_of_allah_screen.dart';
@@ -86,6 +87,28 @@ void main() {
         QiblaMath.tiltDegreesFromAccelerometer(9.81, 0, 0),
         closeTo(90, 0.1),
       );
+    });
+
+    test('classifyAccuracy interprets error degrees correctly (Android 15/30/45/-1 & iOS)', () {
+      expect(QiblaMath.classifyAccuracy(5), QiblaAccuracyLevel.high);
+      expect(QiblaMath.classifyAccuracy(15), QiblaAccuracyLevel.high);
+      expect(QiblaMath.classifyAccuracy(30), QiblaAccuracyLevel.medium);
+      expect(QiblaMath.classifyAccuracy(45), QiblaAccuracyLevel.low);
+      expect(QiblaMath.classifyAccuracy(0), QiblaAccuracyLevel.low);
+      expect(QiblaMath.classifyAccuracy(-1), QiblaAccuracyLevel.low);
+      expect(QiblaMath.classifyAccuracy(null), QiblaAccuracyLevel.low);
+    });
+
+    test('magneticToTrueHeading applies positive & negative declination cleanly across 0/360', () {
+      expect(QiblaMath.magneticToTrueHeading(358, 5), closeTo(3, 0.001));
+      expect(QiblaMath.magneticToTrueHeading(4, -13), closeTo(351, 0.001));
+      expect(QiblaMath.magneticToTrueHeading(130, 5.5), closeTo(135.5, 0.001));
+    });
+
+    test('ArabicUtils consolidates digits, normalization, and day keys', () {
+      expect(ArabicUtils.toArabicDigits('2026-11-24'), '٢٠٢٦-١١-٢٤');
+      expect(ArabicUtils.normalizeForSearch('أَذْكَارُ الصَّبَاحِ'), 'اذكار الصباح');
+      expect(ArabicUtils.formatDayKey(DateTime(2026, 3, 5)), '2026-03-05');
     });
   });
 
@@ -257,11 +280,22 @@ void main() {
       expect(find.text('تذكير أذكار المساء'), findsOneWidget);
     });
 
-    testWidgets('SourcesScreen displays attributions and privacy pledge', (tester) async {
+    testWidgets('SourcesScreen displays attributions, privacy pledge, and Gmail/WhatsApp error report sheet', (tester) async {
       await tester.pumpWidget(await wrap(const SourcesScreen()));
       await tester.pumpAndSettle();
       expect(find.text('المصادر والتراخيص الشرعية'), findsOneWidget);
       expect(find.textContaining('ميثاق تطبيق نور'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('الإبلاغ عن خطأ'), 300);
+      await tester.ensureVisible(find.text('الإبلاغ عن خطأ'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('الإبلاغ عن خطأ'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('إرسال عبر واتساب (WhatsApp)'), findsOneWidget);
+      expect(find.text('+20 102 093 3516'), findsOneWidget);
+      expect(find.text('إرسال عبر البريد الإلكتروني (Gmail)'), findsOneWidget);
+      expect(find.text('FarisEmad2019@gmail.com'), findsOneWidget);
     });
 
     testWidgets('WidgetsSettingsScreen renders previews & customization controls', (tester) async {
@@ -279,6 +313,46 @@ void main() {
       final restored = PrayerSettings.fromJsonString(bannerSettings.toJsonString());
       expect(restored.adhanDisplayStyle, AdhanDisplayStyle.banner);
       expect(restored.toJsonMap()['adhanDisplayStyle'], 'banner');
+    });
+
+    test('PrayerSettings defaults to respectSilent, persists AdhanAudioMode, supports 6 Adhan/Iqama sounds, and migrates legacy adhan_short', () {
+      final defaults = PrayerSettings.defaults();
+      expect(defaults.adhanAudioMode, AdhanAudioMode.respectSilent);
+      expect(defaults.uniformAdhanSound, 'adhan_full');
+      expect(defaults.uniformIqamaSound, 'iqama_chime');
+
+      final updated = defaults
+          .copyWith(adhanAudioMode: AdhanAudioMode.fajrAlarmOnly)
+          .withAllPrayersAdhanSound('adhan_makkah')
+          .withAllPrayersIqamaSound('iqama_short_2');
+      final restored = PrayerSettings.fromJsonString(updated.toJsonString());
+      expect(restored.adhanAudioMode, AdhanAudioMode.fajrAlarmOnly);
+      expect(restored.toJsonMap()['adhanAudioMode'], 'fajr_alarm_only');
+      expect(restored.uniformAdhanSound, 'adhan_makkah');
+      expect(restored.uniformIqamaSound, 'iqama_short_2');
+      for (final p in FardPrayer.values) {
+        expect(restored.configFor(p).adhanSound, 'adhan_makkah');
+        expect(restored.configFor(p).iqamaSound, 'iqama_short_2');
+      }
+
+      // Legacy saved 'adhan_short' migrates safely to 'iqama_short_1'
+      final legacyMigrated = PrayerSettings.fromJsonString(
+        defaults.toJsonString().replaceAll('adhan_full', 'adhan_short'),
+      );
+      expect(legacyMigrated.uniformAdhanSound, 'iqama_short_1');
+
+      // Customizing one prayer clears uniformAdhanSound / uniformIqamaSound to null
+      final mixed = restored
+          .updatePrayer(
+            FardPrayer.fajr,
+            (c) => c.copyWith(adhanSound: 'adhan_alafasy'),
+          )
+          .updatePrayer(
+            FardPrayer.isha,
+            (c) => c.copyWith(iqamaSound: 'iqama_chime'),
+          );
+      expect(mixed.uniformAdhanSound, isNull);
+      expect(mixed.uniformIqamaSound, isNull);
     });
   });
 }

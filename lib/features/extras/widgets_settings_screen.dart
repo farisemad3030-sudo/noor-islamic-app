@@ -7,7 +7,6 @@ import '../azkar/azkar_providers.dart';
 import '../prayer/prayer_models.dart';
 import '../prayer/prayer_providers.dart';
 import '../prayer/prayer_times_service.dart';
-import 'extras_models.dart';
 import 'widget_bridge.dart';
 
 class WidgetsSettingsScreen extends ConsumerStatefulWidget {
@@ -54,39 +53,7 @@ class _WidgetsSettingsScreenState extends ConsumerState<WidgetsSettingsScreen> {
   void _syncVerifiedAzkarOnce(AzkarDataset dataset) {
     if (_syncedAzkar) return;
     _syncedAzkar = true;
-
-    List<Map<String, dynamic>> extractByRank(int rank, String fallbackLabel) {
-      final cat = dataset.categories.where((c) => c.featuredRank == rank);
-      if (cat.isEmpty) return const [];
-      final chosen = cat.first;
-      return chosen.items
-          .take(20)
-          .map(
-            (i) => {
-              'category': fallbackLabel,
-              'text': i.text,
-              'count': i.count,
-            },
-          )
-          .toList(growable: false);
-    }
-
-    final pools = <String, List<Map<String, dynamic>>>{
-      'morning': extractByRank(1, 'أذكار الصباح'),
-      'evening': extractByRank(2, 'أذكار المساء'),
-      'sleep': extractByRank(3, 'أذكار النوم'),
-      'after_prayer': extractByRank(5, 'أذكار بعد الصلاة'),
-      'tasbeeh': TasbeehState.builtInPhrases
-          .map(
-            (p) => {
-              'category': 'تسبيح وذكر',
-              'text': p.text,
-              'count': p.defaultTarget,
-            },
-          )
-          .toList(growable: false),
-    };
-    _bridge.syncAzkarPools(pools);
+    _bridge.syncAzkarPools(buildVerifiedAzkarWidgetPools(dataset));
   }
 
   @override

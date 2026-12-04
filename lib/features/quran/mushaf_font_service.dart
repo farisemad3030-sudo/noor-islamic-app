@@ -29,6 +29,7 @@ class MushafFontService {
   MushafFontService({
     http.Client? httpClient,
     this.enableDownloads = true,
+    this.overrideFontDir,
   }) : _providedClient = httpClient;
 
   static const _cdnTemplate =
@@ -37,6 +38,7 @@ class MushafFontService {
   final http.Client? _providedClient;
   http.Client? _ownedClient;
   final bool enableDownloads;
+  final Directory? overrideFontDir;
 
   http.Client get _httpClient =>
       _providedClient ?? (_ownedClient ??= http.Client());
@@ -68,6 +70,10 @@ class MushafFontService {
   }
 
   Future<Directory> _getFontDir() async {
+    if (overrideFontDir != null) {
+      overrideFontDir!.createSync(recursive: true);
+      return overrideFontDir!;
+    }
     if (_fontDir != null) return _fontDir!;
     final support = await getApplicationSupportDirectory();
     final dir = Directory(p.join(support.path, 'mushaf_fonts', 'v2'))
@@ -133,42 +139,52 @@ class MushafFontService {
     return future;
   }
 
+  /// Downloads and atomically caches [page]'s QPC V2 `.ttf` font file to disk
+  /// WITHOUT registering it in Flutter's [FontLoader], preventing unbounded native
+  /// font-memory growth during 604-page bulk offline downloads.
+  Future<bool> downloadPageToDisk(int page) async {
+    final safePage = page.clamp(1, 604);
+    if (!enableDownloads) return false;
+    try {
+      final dir = await _getFontDir();
+      final file = File(p.join(dir.path, 'p$safePage.ttf'));
+      if (await file.exists() && await file.length() > 1024) {
+        return true;
+      }
+      final uri = Uri.parse(_cdnTemplate.replaceAll('{page}', '$safePage'));
+      final response = await _httpClient
+          .get(uri, headers: {'User-Agent': 'NoorApp/1.0'})
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200 || !_isValidSfnt(response.bodyBytes)) {
+        return false;
+      }
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsBytes(response.bodyBytes, flush: true);
+      if (file.existsSync()) file.deleteSync();
+      await tmp.rename(file.path);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<MushafFontResult> _loadOrDownload(int page) async {
     final family = fontFamilyForPage(page);
-    if (!enableDownloads) {
-      return MushafFontResult(
-        page: page,
-        familyName: 'UthmanicHafs',
-        status: MushafFontStatus.offlineFallback,
-      );
-    }
-
     try {
       final dir = await _getFontDir();
       final file = File(p.join(dir.path, 'p$page.ttf'));
-      Uint8List bytes;
-
-      if (await file.exists() && await file.length() > 1024) {
-        bytes = await file.readAsBytes();
-      } else {
-        final uri = Uri.parse(_cdnTemplate.replaceAll('{page}', '$page'));
-        final response = await _httpClient
-            .get(uri, headers: {'User-Agent': 'NoorApp/1.0'})
-            .timeout(const Duration(seconds: 20));
-      if (response.statusCode != 200 || !_isValidSfnt(response.bodyBytes)) {
-        return MushafFontResult(
-          page: page,
-          familyName: 'Amiri',
-          status: MushafFontStatus.offlineFallback,
-        );
-      }
-        bytes = response.bodyBytes;
-        final tmp = File('${file.path}.tmp');
-        await tmp.writeAsBytes(bytes, flush: true);
-        if (file.existsSync()) file.deleteSync();
-        await tmp.rename(file.path);
+      if (!(await file.exists() && await file.length() > 1024)) {
+        final ok = await downloadPageToDisk(page);
+        if (!ok) {
+          return MushafFontResult(
+            page: page,
+            familyName: 'Amiri',
+            status: MushafFontStatus.offlineFallback,
+          );
+        }
       }
 
+      final bytes = await file.readAsBytes();
       if (!_isValidSfnt(bytes)) {
         return MushafFontResult(
           page: page,
@@ -195,17 +211,18 @@ class MushafFontService {
     }
   }
 
-  /// Prefetches immediate neighbor pages silently so page flips feel instant.
+  /// Prefetches ±2 neighbor pages silently so rapid consecutive page flips render on frame 0.
   void prefetchNeighbors(int page) {
     if (!enableDownloads) return;
-    for (final target in [page + 1, page - 1]) {
+    for (final target in [page + 1, page - 1, page + 2, page - 2]) {
       if (target >= 1 && target <= 604 && !_loadedPages.contains(target)) {
         unawaited(ensurePageFontLoaded(target));
       }
     }
   }
 
-  /// Downloads all 604 page fonts for 100% offline Madinah Mushaf use.
+  /// Downloads all 604 page fonts to disk for 100% offline Madinah Mushaf use
+  /// without loading all 604 font families into Skia/Impeller native RAM.
   Future<int> downloadAllPages({
     required void Function(int done, int total) onProgress,
     bool Function()? isCancelled,
@@ -216,9 +233,9 @@ class MushafFontService {
     for (var start = 1; start <= total; start += batchSize) {
       if (isCancelled?.call() == true) break;
       final end = (start + batchSize - 1).clamp(1, total);
-      final futures = <Future<MushafFontResult>>[];
+      final futures = <Future<bool>>[];
       for (var pNum = start; pNum <= end; pNum++) {
-        futures.add(ensurePageFontLoaded(pNum));
+        futures.add(downloadPageToDisk(pNum));
       }
       await Future.wait(futures);
       done = end;

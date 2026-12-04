@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/noor_actions_client.dart';
 import '../../core/storage/theme_provider.dart';
+import '../../core/utils/arabic_utils.dart';
 import 'azkar_models.dart';
 import 'azkar_repository.dart';
 
@@ -35,12 +36,7 @@ class AzkarDailyProgressState {
   int completedCountIn(List<ZikrItem> items) =>
       items.where(isCompleted).length;
 
-  static String formatDayKey(DateTime dt) {
-    final y = dt.year.toString().padLeft(4, '0');
-    final m = dt.month.toString().padLeft(2, '0');
-    final d = dt.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
+  static String formatDayKey(DateTime dt) => ArabicUtils.formatDayKey(dt);
 }
 
 class AzkarProgressNotifier extends Notifier<AzkarDailyProgressState> {

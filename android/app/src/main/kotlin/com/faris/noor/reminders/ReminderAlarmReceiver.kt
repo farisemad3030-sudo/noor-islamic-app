@@ -19,9 +19,19 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
 
         ReminderBridge.ensureChannel(context)
         postReminderNotification(context, id, title, body, kind)
+        // Auto-extend rolling 7-day reminders schedule when < 3 days remain
+        ReminderBridge.ensureRollingWindowScheduled(context, forceRecompute = false)
     }
 
     companion object {
+        private fun routeForKind(kind: String): String = when (kind) {
+            "morning" -> "/azkar/category/cat_27"
+            "evening" -> "/azkar/category/cat_28"
+            "sleep" -> "/azkar/category/cat_29"
+            "salawat" -> "/extras/tasbeeh"
+            else -> "/azkar"
+        }
+
         fun postReminderNotification(
             context: Context,
             id: Int,
@@ -31,8 +41,11 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         ) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             val openIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra("noor_reminder_kind", kind)
+                putExtra("noor_open_route", routeForKind(kind))
             }
             val openPi = PendingIntent.getActivity(
                 context,

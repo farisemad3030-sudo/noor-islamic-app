@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/platform/noor_actions_client.dart';
 import '../../core/storage/theme_provider.dart';
+import 'mushaf/mushaf_theme.dart';
 import 'mushaf_font_service.dart';
 import 'quran_models.dart';
 import 'quran_repository.dart';
@@ -200,18 +201,18 @@ final quranFontSizeProvider = NotifierProvider<QuranFontSizeNotifier, double>(
   QuranFontSizeNotifier.new,
 );
 
-/// Configurable text size scale (`0.75x..1.8x`) for 604-page Madinah Mushaf.
+/// Configurable zoom scale (`1.0x..2.5x`) for 604-page Madinah Mushaf.
 class MushafZoomNotifier extends Notifier<double> {
   static const _storageKey = 'noor_mushaf_zoom_scale_v1';
 
   @override
   double build() {
     final prefs = ref.watch(sharedPreferencesProvider);
-    return (prefs.getDouble(_storageKey) ?? 1.0).clamp(0.75, 1.8);
+    return (prefs.getDouble(_storageKey) ?? 1.0).clamp(1.0, 2.5);
   }
 
   Future<void> setScale(double scale) async {
-    final clamped = ((scale * 100).round() / 100.0).clamp(0.75, 1.8);
+    final clamped = ((scale * 100).round() / 100.0).clamp(1.0, 2.5);
     state = clamped;
     await ref.read(sharedPreferencesProvider).setDouble(_storageKey, clamped);
   }
@@ -250,6 +251,9 @@ class MushafNightModeNotifier extends Notifier<bool?> {
     await ref
         .read(sharedPreferencesProvider)
         .setString(_storageKey, enabled ? 'dark' : 'light');
+    await ref.read(mushafPaperThemeProvider.notifier).setTheme(
+          enabled ? MushafPaperTheme.nightEmerald : MushafPaperTheme.day,
+        );
   }
 }
 

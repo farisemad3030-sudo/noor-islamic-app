@@ -1,15 +1,8 @@
+import '../../core/utils/arabic_utils.dart';
+
 /// Strips Arabic tashkeel/diacritics and normalizes Alef/Ya/Ta-Marbuta for search.
-String normalizeArabicForSearch(String input) {
-  var s = input.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
-  s = s
-      .replaceAll('أ', 'ا')
-      .replaceAll('إ', 'ا')
-      .replaceAll('آ', 'ا')
-      .replaceAll('ٱ', 'ا')
-      .replaceAll('ى', 'ي')
-      .replaceAll('ة', 'ه');
-  return s.replaceAll(RegExp(r'\s+'), ' ').trim();
-}
+String normalizeArabicForSearch(String input) =>
+    ArabicUtils.normalizeForSearch(input);
 
 class ZikrItem {
   const ZikrItem({

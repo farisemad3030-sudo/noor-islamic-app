@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:noor/core/storage/theme_provider.dart';
 import 'package:noor/features/quran/mushaf_font_service.dart';
+import 'package:noor/features/quran/mushaf_page_geometry.dart';
 import 'package:noor/features/quran/quran_models.dart';
 import 'package:noor/features/quran/quran_providers.dart';
 import 'package:noor/features/quran/quran_repository.dart';
@@ -57,7 +61,6 @@ void main() {
         'assets/data/mushaf_layout.db',
         'assets/fonts/UthmanicHafs.ttf',
         'assets/fonts/SurahNames.ttf',
-        'assets/fonts/SurahHeader.ttf',
       ]) {
         expect(files.containsKey(path), isTrue, reason: 'Missing $path in manifest');
         final bytes = File(path).readAsBytesSync();
@@ -330,6 +333,241 @@ void main() {
       );
       addTearDown(relaunched.dispose);
       expect(relaunched.read(mushafNightModeProvider), isTrue);
+    });
+
+    test('downloadPageToDisk caches valid SFNT TTF without registering FontLoader in RAM', () async {
+      final tempDir = Directory.systemTemp.createTempSync('noor_font_disk_test_');
+      addTearDown(() => tempDir.deleteSync(recursive: true));
+
+      // Minimal valid SFNT TTF header (00 01 00 00) padded past 1024 bytes.
+      final fakeTtf = List<int>.filled(2048, 0);
+      fakeTtf[1] = 0x01;
+
+      final mockClient = MockClient((request) async {
+        expect(request.url.path, endsWith('/p7.ttf'));
+        return http.Response.bytes(fakeTtf, 200);
+      });
+
+      final svc = MushafFontService(
+        httpClient: mockClient,
+        enableDownloads: true,
+        overrideFontDir: tempDir,
+      );
+      addTearDown(svc.dispose);
+
+      final ok = await svc.downloadPageToDisk(7);
+      expect(ok, isTrue);
+      expect(await svc.isPageCached(7), isTrue);
+      expect(await svc.countCachedPages(), 1);
+      // Must NOT have registered the font family into Skia/Impeller FontLoader.
+      expect(svc.getLoadedSync(7), isNull);
+    });
+
+    test('formatQuranTextForDisplay adapts Tanzil text for KFGQPC UthmanicHafs & glues waqf marks without mutating DB', () async {
+      final localRepo = QuranRepository(
+        overrideQuranDbPath: 'assets/data/quran.db',
+        overrideMushafDbPath: 'assets/data/mushaf_layout.db',
+      );
+      addTearDown(localRepo.dispose);
+      await localRepo.ensureInitialized();
+
+      final baqarah5 = await localRepo.getAyah(2, 5);
+      expect(baqarah5, isNotNull);
+      // Raw DB text still has standard space + U+06D6 & Tanzil U+06DF verbatim.
+      expect(baqarah5!.textUthmani, contains(' \u06D6'));
+      expect(baqarah5.textUthmani, contains('\u06DF'));
+      // Display-only string glues U+06D6 via U+00A0 and adapts sukun/rounded-zero for KFGQPC HAFS.
+      final formatted = formatQuranTextForDisplay(baqarah5.textUthmani);
+      expect(formatted, contains('\u00A0\u06D6'));
+      expect(formatted, isNot(contains(' \u06D6')));
+      expect(formatted, isNot(contains('\u06DF')));
+      expect(formatted, contains('\u06E1')); // KFGQPC Mushaf sukun
+      expect(formatted, contains('\u0652')); // KFGQPC rounded zero
+      // Round-trip base Arabic letters are 100% untouched.
+      expect(
+        normalizeArabicSearchText(formatted),
+        normalizeArabicSearchText(baqarah5.textUthmani),
+      );
+
+      // Tanwin + iqlab meem (2:154 أَمْوَٰتٌۢ) maps cleanly to single vowel + meem for KFGQPC HAFS.
+      final baqarah154 = await localRepo.getAyah(2, 154);
+      expect(baqarah154, isNotNull);
+      expect(baqarah154!.textUthmani, contains('\u064C\u06E2'));
+      final formatted154 = formatQuranTextForDisplay(baqarah154.textUthmani);
+      expect(formatted154, contains('\u064F\u06E2'));
+      expect(formatted154, isNot(contains('\u064C\u06E2')));
+
+      // Dual-joining fatha + dagger alef + maddah (2:160 فَأُو۟لَـٰٓئِكَ) inserts connecting Tatweel
+      // so fatha and maddah never collide while preserving search-normalized text 100%.
+      final baqarah160 = await localRepo.getAyah(2, 160);
+      expect(baqarah160, isNotNull);
+      final formatted160 = formatQuranTextForDisplay(baqarah160!.textUthmani);
+      expect(formatted160, contains('ل\u064E\u0640\u0670\u0653ئِكَ'));
+      expect(
+        normalizeArabicSearchText(formatted160),
+        normalizeArabicSearchText(baqarah160.textUthmani),
+      );
+    });
+
+    test('Exhaustive 6,236-ayah guard: zero letter mutations and 100% UthmanicHafs.ttf cmap coverage', () {
+      // Parse TrueType cmap (format 4 & 12) directly from bundled UthmanicHafs.ttf.
+      final fontBytes = File('assets/fonts/UthmanicHafs.ttf').readAsBytesSync();
+      final bd = ByteData.sublistView(fontBytes);
+      final numTables = bd.getUint16(4, Endian.big);
+      var cmapOffset = -1;
+      for (var i = 0; i < numTables; i++) {
+        final off = 12 + i * 16;
+        final tag = String.fromCharCodes(fontBytes.sublist(off, off + 4));
+        if (tag == 'cmap') {
+          cmapOffset = bd.getUint32(off + 8, Endian.big);
+          break;
+        }
+      }
+      expect(cmapOffset, greaterThan(0));
+
+      final covered = <int>{};
+      final numSubtables = bd.getUint16(cmapOffset + 2, Endian.big);
+      for (var i = 0; i < numSubtables; i++) {
+        final rel = bd.getUint32(cmapOffset + 4 + i * 8 + 4, Endian.big);
+        final sub = cmapOffset + rel;
+        final format = bd.getUint16(sub, Endian.big);
+        if (format == 4) {
+          final segCountX2 = bd.getUint16(sub + 6, Endian.big);
+          final segCount = segCountX2 ~/ 2;
+          for (var s = 0; s < segCount; s++) {
+            final endCode = bd.getUint16(sub + 14 + s * 2, Endian.big);
+            final startCode =
+                bd.getUint16(sub + 16 + segCountX2 + s * 2, Endian.big);
+            if (startCode != 0xFFFF) {
+              for (var cp = startCode; cp <= endCode; cp++) {
+                covered.add(cp);
+              }
+            }
+          }
+        } else if (format == 12) {
+          final numGroups = bd.getUint32(sub + 12, Endian.big);
+          for (var g = 0; g < numGroups; g++) {
+            final startCode = bd.getUint32(sub + 16 + g * 12, Endian.big);
+            final endCode = bd.getUint32(sub + 20 + g * 12, Endian.big);
+            for (var cp = startCode; cp <= endCode; cp++) {
+              covered.add(cp);
+            }
+          }
+        }
+      }
+
+      final db = sqlite3.open('assets/data/quran.db', mode: OpenMode.readOnly);
+      addTearDown(db.close);
+      final allRows = db.select(
+        'SELECT sura, aya, text_uthmani FROM ayah ORDER BY sura, aya',
+      );
+      expect(allRows.length, 6236);
+
+      final stripMarks = RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u00A0 ]');
+      final unadaptedWaqt = RegExp(r' [\u06D6-\u06DB]');
+
+      for (final row in allRows) {
+        final sura = row['sura'] as int;
+        final aya = row['aya'] as int;
+        final raw = row['text_uthmani'] as String;
+        final formatted = formatQuranTextForDisplay(raw);
+
+        // 1. Zero base Arabic letter additions, deletions, or substitutions.
+        expect(
+          formatted.replaceAll(stripMarks, ''),
+          raw.replaceAll(stripMarks, ''),
+          reason: 'Base Arabic letter mismatch at $sura:$aya',
+        );
+
+        // 2. Zero unadapted Tanzil-incompatible marks or broken waqf spacing.
+        expect(formatted.contains('\u06DF'), isFalse, reason: 'Unmapped U+06DF at $sura:$aya');
+        expect(formatted.contains('\u06E3'), isFalse, reason: 'Unmapped U+06E3 at $sura:$aya');
+        expect(formatted.contains('\u06EB'), isFalse, reason: 'Unmapped U+06EB at $sura:$aya');
+        expect(formatted.contains('\u064C\u06E2'), isFalse, reason: 'Unmapped tanwin+iqlab at $sura:$aya');
+        expect(formatted.contains('\u064B\u06E2'), isFalse, reason: 'Unmapped tanwin+iqlab at $sura:$aya');
+        expect(formatted.contains('\u064D\u06ED'), isFalse, reason: 'Unmapped tanwin+iqlab at $sura:$aya');
+        expect(unadaptedWaqt.hasMatch(formatted), isFalse, reason: 'Unglued waqf mark at $sura:$aya');
+
+        // 3. 100% of rendered codepoints exist in UthmanicHafs.ttf cmap.
+        for (final cp in formatted.runes) {
+          expect(
+            covered.contains(cp),
+            isTrue,
+            reason:
+                'Missing glyph U+${cp.toRadixString(16).toUpperCase()} in UthmanicHafs.ttf at $sura:$aya',
+          );
+        }
+      }
+    });
+
+    test('All 604 bundled KFGQPC 1441H Mushaf PNG pages exist with valid PNG headers', () {
+      for (var p = 1; p <= 604; p++) {
+        final path = mushafPageAssetPath(p);
+        final file = File(path);
+        expect(file.existsSync(), isTrue, reason: 'Missing $path');
+        final bytes = file.readAsBytesSync();
+        expect(bytes.length, greaterThan(4096), reason: 'Too small: $path');
+        // PNG magic header: 89 50 4E 47 0D 0A 1A 0A
+        expect(
+          bytes.sublist(0, 8),
+          const [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A],
+        );
+      }
+    });
+
+    test('Mushaf 1441H geometry computes highlight rects and tap hit-tests accurately', () async {
+      final localRepo = QuranRepository(
+        overrideQuranDbPath: 'assets/data/quran.db',
+        overrideMushafDbPath: 'assets/data/mushaf_layout.db',
+      );
+      addTearDown(localRepo.dispose);
+      await localRepo.ensureInitialized();
+
+      // Page 1 (Al-Fatihah opening medallion)
+      final p1 = await localRepo.getMushafPage(1);
+      final r11 = computeAyahHighlightRects(pageData: p1, sura: 1, aya: 1);
+      expect(r11, hasLength(1));
+      expect(
+        hitTestAyahAtNormalizedPoint(pageData: p1, normPoint: r11.first.center),
+        (1, 1),
+      );
+      // Tapping outside medallion margin returns null (toggles chrome)
+      expect(
+        hitTestAyahAtNormalizedPoint(
+          pageData: p1,
+          normPoint: const Offset(0.05, 0.05),
+        ),
+        isNull,
+      );
+
+      // Page 2 (Al-Baqarah 1..5 opening medallion)
+      final p2 = await localRepo.getMushafPage(2);
+      final r25 = computeAyahHighlightRects(pageData: p2, sura: 2, aya: 5);
+      expect(r25.length, greaterThanOrEqualTo(2));
+      expect(
+        hitTestAyahAtNormalizedPoint(pageData: p2, normPoint: r25.first.center),
+        (2, 5),
+      );
+
+      // Page 3 (Standard 15-line page: Al-Baqarah 6..16)
+      final p3 = await localRepo.getMushafPage(3);
+      final r27 = computeAyahHighlightRects(pageData: p3, sura: 2, aya: 7);
+      expect(r27.length, greaterThanOrEqualTo(2));
+      for (final rect in r27) {
+        expect(
+          hitTestAyahAtNormalizedPoint(pageData: p3, normPoint: rect.center),
+          (2, 7),
+        );
+      }
+
+      // Page 604 (Short closing surahs 112, 113, 114)
+      final p604 = await localRepo.getMushafPage(604);
+      final r1146 = computeAyahHighlightRects(pageData: p604, sura: 114, aya: 6);
+      expect(r1146, hasLength(1));
+      expect(
+        hitTestAyahAtNormalizedPoint(pageData: p604, normPoint: r1146.first.center),
+        (114, 6),
+      );
     });
   });
 }

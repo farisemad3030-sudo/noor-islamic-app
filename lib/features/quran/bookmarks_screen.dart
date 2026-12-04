@@ -108,14 +108,20 @@ class QuranBookmarksScreen extends ConsumerWidget {
                           if (b.excerpt.isNotEmpty) ...[
                             const SizedBox(height: 6),
                             Text(
-                              b.excerpt,
+                              formatQuranTextForDisplay(b.excerpt),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               textDirection: TextDirection.rtl,
+                              strutStyle: const StrutStyle(
+                                fontFamily: 'UthmanicHafs',
+                                fontSize: 21,
+                                height: 2.05,
+                                forceStrutHeight: true,
+                              ),
                               style: TextStyle(
-                                fontFamily: 'Amiri',
-                                fontSize: 19,
-                                height: 1.7,
+                                fontFamily: 'UthmanicHafs',
+                                fontSize: 21,
+                                height: 2.05,
                                 color: theme.colorScheme.onSurface,
                               ),
                             ),

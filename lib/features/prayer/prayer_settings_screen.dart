@@ -16,6 +16,23 @@ class PrayerSettingsScreen extends ConsumerStatefulWidget {
 class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
   bool _gpsLoading = false;
 
+  Future<String?> _showSoundPicker(
+    BuildContext context, {
+    required String title,
+    required List<AdhanSoundOption> options,
+    required String? selectedKey,
+  }) {
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (ctx) => _SoundPickerSheet(
+        title: title,
+        options: options,
+        selectedKey: selectedKey,
+      ),
+    );
+  }
+
   Future<void> _showCityPicker(
     BuildContext context,
     List<CityOption> cities,
@@ -466,7 +483,10 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                             ref.read(adhanBridgeProvider).triggerTestAlarm(
                                   type: AlarmEventType.adhan,
                                   prayer: FardPrayer.asr,
+                                  sound:
+                                      settings.configFor(FardPrayer.asr).adhanSound,
                                   displayStyle: settings.adhanDisplayStyle,
+                                  audioMode: settings.adhanAudioMode,
                                   delaySeconds: 0,
                                 );
                           },
@@ -484,6 +504,145 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
                         label: const Text('إيقاف'),
                       ),
                     ],
+                  ),
+                  const Divider(height: 22),
+                  const Text(
+                    'سلوك صوت الأذان مع صامت الهاتف',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    switch (settings.adhanAudioMode) {
+                      AdhanAudioMode.respectSilent =>
+                        'يحترم وضع الصامت والاهتزاز وعدم الإزعاج (مناسب للمحاضرات والعمل — يظهر إشعار هادئ بدون صوت عند كتم الهاتف).',
+                      AdhanAudioMode.fajrAlarmOnly =>
+                        'يتجاوز الصامت لصلاة الفجر فقط كمنبّه للاستيقاظ، ويحترم الوضع الصامت في باقي الصلوات.',
+                      AdhanAudioMode.alwaysAlarm =>
+                        'يعمل كمنبّه في جميع الصلوات حتى مع تفعيل الوضع الصامت.',
+                    },
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  SegmentedButton<AdhanAudioMode>(
+                    segments: const [
+                      ButtonSegment(
+                        value: AdhanAudioMode.respectSilent,
+                        label: Text(
+                          'يحترم الصامت',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AdhanAudioMode.fajrAlarmOnly,
+                        label: Text(
+                          'الفجر كمنبّه',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: AdhanAudioMode.alwaysAlarm,
+                        label: Text(
+                          'منبّه للكل',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                    selected: {settings.adhanAudioMode},
+                    onSelectionChanged: (sel) {
+                      ref.read(prayerSettingsProvider.notifier).updateSettings(
+                            settings.copyWith(adhanAudioMode: sel.first),
+                          );
+                    },
+                  ),
+                  const Divider(height: 22),
+                  const Text(
+                    'صوت الأذان والإقامة لجميع الصلوات',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'جرّب الأصوات مباشرة قبل الاختيار، وطبّقها على جميع الصلوات بضغطة واحدة (أو خصّص كل صلاة بالأسفل).',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _SoundSelectorTile(
+                    icon: Icons.mosque_rounded,
+                    label: 'صوت الأذان للجميع',
+                    valueLabel: settings.uniformAdhanSound == null
+                        ? 'مخصّص لكل صلاة على حدة'
+                        : AdhanSoundOption.fromKey(settings.uniformAdhanSound)
+                            .titleAr,
+                    subtitle: settings.uniformAdhanSound == null
+                        ? 'اضغط لتوحيد صوت الأذان لجميع الصلوات الخمس'
+                        : AdhanSoundOption.fromKey(settings.uniformAdhanSound)
+                            .subtitleAr,
+                    onTap: () async {
+                      final chosen = await _showSoundPicker(
+                        context,
+                        title: 'اختر صوت الأذان لجميع الصلوات',
+                        options: AdhanSoundOption.adhanChoices,
+                        selectedKey: settings.uniformAdhanSound,
+                      );
+                      if (chosen == null || !context.mounted) return;
+                      await ref
+                          .read(prayerSettingsProvider.notifier)
+                          .updateSettings(
+                            settings.withAllPrayersAdhanSound(chosen),
+                          );
+                      if (!context.mounted) return;
+                      final opt = AdhanSoundOption.fromKey(chosen);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'تم تطبيق «${opt.titleAr}» على جميع الصلوات',
+                          ),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _SoundSelectorTile(
+                    icon: Icons.notifications_active_rounded,
+                    label: 'صوت الإقامة للجميع',
+                    valueLabel: settings.uniformIqamaSound == null
+                        ? 'مخصّص لكل صلاة على حدة'
+                        : AdhanSoundOption.fromKey(settings.uniformIqamaSound)
+                            .titleAr,
+                    subtitle: settings.uniformIqamaSound == null
+                        ? 'اضغط لتوحيد صوت الإقامة لجميع الصلوات الخمس'
+                        : AdhanSoundOption.fromKey(settings.uniformIqamaSound)
+                            .subtitleAr,
+                    onTap: () async {
+                      final chosen = await _showSoundPicker(
+                        context,
+                        title: 'اختر صوت الإقامة لجميع الصلوات',
+                        options: AdhanSoundOption.iqamaChoices,
+                        selectedKey: settings.uniformIqamaSound,
+                      );
+                      if (chosen == null || !context.mounted) return;
+                      await ref
+                          .read(prayerSettingsProvider.notifier)
+                          .updateSettings(
+                            settings.withAllPrayersIqamaSound(chosen),
+                          );
+                      if (!context.mounted) return;
+                      final opt = AdhanSoundOption.fromKey(chosen);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            'تم تطبيق «${opt.titleAr}» لصوت الإقامة لجميع الصلوات',
+                          ),
+                          duration: const Duration(seconds: 2),
+                        ),
+                      );
+                    },
                   ),
                 ],
               ),
@@ -504,6 +663,12 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
             _PerPrayerSettingsCard(
               prayer: prayer,
               config: settings.configFor(prayer),
+              onPickSound: (title, options, selectedKey) => _showSoundPicker(
+                context,
+                title: title,
+                options: options,
+                selectedKey: selectedKey,
+              ),
               onChanged: (updated) {
                 ref.read(prayerSettingsProvider.notifier).updateSettings(
                       settings.updatePrayer(prayer, (_) => updated),
@@ -518,20 +683,31 @@ class _PrayerSettingsScreenState extends ConsumerState<PrayerSettingsScreen> {
   }
 }
 
+typedef _SoundPickerCallback = Future<String?> Function(
+  String title,
+  List<AdhanSoundOption> options,
+  String? selectedKey,
+);
+
 class _PerPrayerSettingsCard extends StatelessWidget {
   const _PerPrayerSettingsCard({
     required this.prayer,
     required this.config,
+    required this.onPickSound,
     required this.onChanged,
   });
 
   final FardPrayer prayer;
   final PerPrayerConfig config;
+  final _SoundPickerCallback onPickSound;
   final ValueChanged<PerPrayerConfig> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final adhanOpt = AdhanSoundOption.fromKey(config.adhanSound);
+    final iqamaOpt = AdhanSoundOption.fromKey(config.iqamaSound);
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(14),
@@ -564,36 +740,32 @@ class _PerPrayerSettingsCard extends StatelessWidget {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'تفعيل الأذان الكامل (حتى مع قفل الشاشة)',
+                'تفعيل الأذان (حتى مع قفل الشاشة)',
                 style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
               ),
               value: config.adhanEnabled,
               onChanged: (v) => onChanged(config.copyWith(adhanEnabled: v)),
             ),
             if (config.adhanEnabled)
-              DropdownButtonFormField<String>(
-                initialValue: config.adhanSound,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  labelText: 'صوت الأذان',
-                  isDense: true,
-                ),
-                items: [
-                  for (final s in [
-                    AdhanSoundOption.adhanFull,
-                    AdhanSoundOption.adhanShort,
-                  ])
-                    DropdownMenuItem(
-                      value: s.key,
-                      child: Text(s.titleAr, style: const TextStyle(fontSize: 13)),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v != null) onChanged(config.copyWith(adhanSound: v));
+              _SoundSelectorTile(
+                icon: Icons.music_note_rounded,
+                label: 'صوت الأذان',
+                valueLabel: adhanOpt.titleAr,
+                subtitle: adhanOpt.subtitleAr,
+                compact: true,
+                onTap: () async {
+                  final chosen = await onPickSound(
+                    'صوت أذان ${prayer.titleAr}',
+                    AdhanSoundOption.adhanChoices,
+                    config.adhanSound,
+                  );
+                  if (chosen != null) {
+                    onChanged(config.copyWith(adhanSound: chosen));
+                  }
                 },
               ),
             const SizedBox(height: 6),
-            // Iqama toggle & offset
+            // Iqama toggle & offset & sound
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(
@@ -603,7 +775,7 @@ class _PerPrayerSettingsCard extends StatelessWidget {
               value: config.iqamaEnabled,
               onChanged: (v) => onChanged(config.copyWith(iqamaEnabled: v)),
             ),
-            if (config.iqamaEnabled)
+            if (config.iqamaEnabled) ...[
               Row(
                 children: [
                   const Text('وقت انتظار الإقامة:', style: TextStyle(fontSize: 12.5)),
@@ -624,6 +796,24 @@ class _PerPrayerSettingsCard extends StatelessWidget {
                   ),
                 ],
               ),
+              _SoundSelectorTile(
+                icon: Icons.notifications_active_outlined,
+                label: 'صوت الإقامة',
+                valueLabel: iqamaOpt.titleAr,
+                subtitle: iqamaOpt.subtitleAr,
+                compact: true,
+                onTap: () async {
+                  final chosen = await onPickSound(
+                    'صوت إقامة ${prayer.titleAr}',
+                    AdhanSoundOption.iqamaChoices,
+                    config.iqamaSound,
+                  );
+                  if (chosen != null) {
+                    onChanged(config.copyWith(iqamaSound: chosen));
+                  }
+                },
+              ),
+            ],
             // Pre-Adhan alert toggle
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -671,6 +861,282 @@ class _PerPrayerSettingsCard extends StatelessWidget {
                   ],
                 ),
               ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SoundSelectorTile extends StatelessWidget {
+  const _SoundSelectorTile({
+    required this.icon,
+    required this.label,
+    required this.valueLabel,
+    required this.subtitle,
+    required this.onTap,
+    this.compact = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String valueLabel;
+  final String subtitle;
+  final VoidCallback onTap;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: compact ? 10 : 12,
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: compact ? 34 : 38,
+                height: compact ? 34 : 38,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  icon,
+                  size: compact ? 18 : 20,
+                  color: theme.colorScheme.onPrimaryContainer,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      valueLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: compact ? 13 : 13.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Icon(
+                Icons.chevron_left_rounded,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoundPickerSheet extends ConsumerStatefulWidget {
+  const _SoundPickerSheet({
+    required this.title,
+    required this.options,
+    required this.selectedKey,
+  });
+
+  final String title;
+  final List<AdhanSoundOption> options;
+  final String? selectedKey;
+
+  @override
+  ConsumerState<_SoundPickerSheet> createState() => _SoundPickerSheetState();
+}
+
+class _SoundPickerSheetState extends ConsumerState<_SoundPickerSheet> {
+  String? _playingKey;
+  late final _bridge = ref.read(adhanBridgeProvider);
+
+  @override
+  void dispose() {
+    if (_playingKey != null) {
+      _bridge.stopPreview();
+    }
+    super.dispose();
+  }
+
+  Future<void> _togglePreview(String key) async {
+    if (_playingKey == key) {
+      setState(() => _playingKey = null);
+      await _bridge.stopPreview();
+    } else {
+      setState(() => _playingKey = key);
+      await _bridge.previewSound(key);
+    }
+  }
+
+  Future<void> _select(String key) async {
+    if (_playingKey != null) {
+      _playingKey = null;
+      await _bridge.stopPreview();
+    }
+    if (mounted) {
+      Navigator.of(context).pop(key);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                if (_playingKey != null)
+                  TextButton.icon(
+                    onPressed: () => _togglePreview(_playingKey!),
+                    icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                    label: const Text('إيقاف المعاينة'),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'اضغط على أيقونة السماعة لتجربة الصوت قبل اختياره.',
+              style: TextStyle(
+                fontSize: 12,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: ListView.separated(
+                shrinkWrap: true,
+                itemCount: widget.options.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 8),
+                itemBuilder: (context, index) {
+                  final opt = widget.options[index];
+                  final isSelected = opt.key == widget.selectedKey;
+                  final isPlaying = opt.key == _playingKey;
+                  return Material(
+                    color: isSelected
+                        ? theme.colorScheme.primaryContainer.withValues(alpha: 0.65)
+                        : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                    borderRadius: BorderRadius.circular(14),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () => _select(opt.key),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton.filledTonal(
+                              tooltip: isPlaying ? 'إيقاف الصوت' : 'استماع للمعاينة',
+                              style: IconButton.styleFrom(
+                                backgroundColor: isPlaying
+                                    ? theme.colorScheme.errorContainer
+                                    : theme.colorScheme.primaryContainer,
+                                foregroundColor: isPlaying
+                                    ? theme.colorScheme.onErrorContainer
+                                    : theme.colorScheme.onPrimaryContainer,
+                              ),
+                              icon: Icon(
+                                isPlaying
+                                    ? Icons.stop_rounded
+                                    : Icons.volume_up_rounded,
+                              ),
+                              onPressed: () => _togglePreview(opt.key),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    opt.titleAr,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w800
+                                          : FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    opt.subtitleAr,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (isSelected)
+                              Icon(
+                                Icons.check_circle_rounded,
+                                color: theme.colorScheme.primary,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ],
         ),

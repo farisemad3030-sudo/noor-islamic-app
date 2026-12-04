@@ -2,6 +2,47 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../azkar/azkar_models.dart';
+import 'extras_models.dart';
+
+/// Builds verified verbatim widget Azkar pools from the SHA-256 locked
+/// `assets/data/azkar.json` dataset for `DailyZikrWidgetProvider`.
+Map<String, List<Map<String, dynamic>>> buildVerifiedAzkarWidgetPools(
+  AzkarDataset dataset,
+) {
+  List<Map<String, dynamic>> extractByRank(int rank, String fallbackLabel) {
+    final cat = dataset.categories.where((c) => c.featuredRank == rank);
+    if (cat.isEmpty) return const [];
+    final chosen = cat.first;
+    return chosen.items
+        .take(20)
+        .map(
+          (i) => {
+            'category': fallbackLabel,
+            'text': i.text,
+            'count': i.count,
+          },
+        )
+        .toList(growable: false);
+  }
+
+  return <String, List<Map<String, dynamic>>>{
+    'morning': extractByRank(1, 'أذكار الصباح'),
+    'evening': extractByRank(2, 'أذكار المساء'),
+    'sleep': extractByRank(3, 'أذكار النوم'),
+    'after_prayer': extractByRank(5, 'أذكار بعد الصلاة'),
+    'tasbeeh': TasbeehState.builtInPhrases
+        .map(
+          (p) => {
+            'category': 'تسبيح وذكر',
+            'text': p.text,
+            'count': p.defaultTarget,
+          },
+        )
+        .toList(growable: false),
+  };
+}
+
 class HomeWidgetConfig {
   const HomeWidgetConfig({
     this.theme = 'dark',

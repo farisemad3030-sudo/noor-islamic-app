@@ -127,8 +127,11 @@ class _AnimatedBranchContainer extends StatelessWidget {
   }
 }
 
+final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'noor_root_nav');
+
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: AppRoutes.home,
     routes: [
       StatefulShellRoute(

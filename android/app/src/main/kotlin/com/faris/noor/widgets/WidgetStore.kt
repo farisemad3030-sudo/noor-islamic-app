@@ -3,11 +3,8 @@ package com.faris.noor.widgets
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import com.batoulapps.adhan.CalculationMethod
 import com.batoulapps.adhan.CalculationParameters
 import com.batoulapps.adhan.Coordinates
-import com.batoulapps.adhan.HighLatitudeRule
-import com.batoulapps.adhan.Madhab
 import com.batoulapps.adhan.PrayerTimes
 import com.batoulapps.adhan.data.DateComponents
 import com.faris.noor.adhan.AlarmStore
@@ -91,6 +88,7 @@ object WidgetStore {
             .putBoolean(KEY_SHOW_STRIP, showStrip)
             .putString(KEY_ZIKR_MODE, zikrMode)
             .putInt(KEY_ZIKR_INDEX, 0)
+            .putInt(KEY_ZIKR_DONE_COUNT, 0)
             .apply()
         refreshAll(context)
     }
@@ -147,6 +145,72 @@ object WidgetStore {
         else -> "/azkar"
     }
 
+    /**
+     * Loads verified verbatim Hisn al-Muslim pools directly from the SHA-256 locked
+     * Flutter asset `assets/data/azkar.json` if Flutter hasn't synced them yet.
+     * Guarantees zero unverified/hardcoded religious text in Kotlin.
+     */
+    private fun ensurePoolsLoadedFromBundledAsset(context: Context): String? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val existing = prefs.getString(KEY_ZIKR_POOLS, null)
+        if (!existing.isNullOrBlank()) return existing
+
+        return try {
+            val raw = context.assets.open("flutter_assets/assets/data/azkar.json")
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+            val root = JSONObject(raw)
+            val categories = root.optJSONArray("categories") ?: return null
+
+            val bucketCategoryIds = mapOf(
+                "morning" to ("cat_27" to "أذكار الصباح"),
+                "evening" to ("cat_28" to "أذكار المساء"),
+                "sleep" to ("cat_29" to "أذكار النوم"),
+                "after_prayer" to ("cat_25" to "أذكار بعد الصلاة"),
+                "tasbeeh" to ("cat_131" to "تسبيح وذكر"),
+            )
+            val byId = mutableMapOf<String, JSONArray>()
+            for (i in 0 until categories.length()) {
+                val cat = categories.getJSONObject(i)
+                val id = cat.optString("id")
+                if (id.isNotEmpty()) {
+                    byId[id] = cat.optJSONArray("items") ?: JSONArray()
+                }
+            }
+
+            val pools = JSONObject()
+            for ((bucket, pair) in bucketCategoryIds) {
+                val (catId, label) = pair
+                val srcItems = byId[catId] ?: continue
+                val arr = JSONArray()
+                val limit = srcItems.length().coerceAtMost(20)
+                for (j in 0 until limit) {
+                    val item = srcItems.getJSONObject(j)
+                    arr.put(
+                        JSONObject().apply {
+                            put("category", label)
+                            put("text", item.optString("text"))
+                            put("count", item.optInt("count", 1).coerceAtLeast(1))
+                        }
+                    )
+                }
+                if (arr.length() > 0) {
+                    pools.put(bucket, arr)
+                }
+            }
+
+            val built = pools.toString()
+            if (pools.length() > 0) {
+                prefs.edit().putString(KEY_ZIKR_POOLS, built).apply()
+                built
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun resolveCurrentZikr(context: Context): WidgetZikrItem {
         val mode = getZikrMode(context)
         val effectiveBucket = if (mode == "auto") {
@@ -164,7 +228,7 @@ object WidgetStore {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val index = prefs.getInt(KEY_ZIKR_INDEX, 0)
         val done = prefs.getInt(KEY_ZIKR_DONE_COUNT, 0).coerceAtLeast(0)
-        val rawPools = prefs.getString(KEY_ZIKR_POOLS, null)
+        val rawPools = ensurePoolsLoadedFromBundledAsset(context)
 
         if (!rawPools.isNullOrBlank()) {
             try {
@@ -176,20 +240,21 @@ object WidgetStore {
                     val target = obj.optInt("count", 1).coerceAtLeast(1)
                     return WidgetZikrItem(
                         categoryTitle = obj.optString("category", labelForBucket(effectiveBucket)),
-                        text = obj.optString("text", fallbackZikrList(effectiveBucket).first().text),
+                        text = obj.optString("text", ""),
                         count = target,
                         doneCount = done.coerceAtMost(target),
                         deepLinkRoute = route,
                     )
                 }
             } catch (_: Exception) {
-                // Fall back to authentic verified built-in Hisn al-Muslim pool
+                // Fall through to minimal safe placeholder
             }
         }
-        val list = fallbackZikrList(effectiveBucket)
-        val chosen = list[index % list.size]
-        return chosen.copy(
-            doneCount = done.coerceAtMost(chosen.count),
+        return WidgetZikrItem(
+            categoryTitle = labelForBucket(effectiveBucket),
+            text = "افتح تطبيق نور لعرض أذكار حصن المسلم الموثّقة.",
+            count = 1,
+            doneCount = 0,
             deepLinkRoute = route,
         )
     }
@@ -202,46 +267,6 @@ object WidgetStore {
         else -> "تسبيح وذكر"
     }
 
-    private fun fallbackZikrList(bucket: String): List<WidgetZikrItem> = when (bucket) {
-        "evening" -> listOf(
-            WidgetZikrItem("أذكار المساء", "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.", 1),
-            WidgetZikrItem("أذكار المساء", "اللَّهُمَّ بِكَ أَمْسَيْنَا، وَبِكَ أَصْبَحْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ الْمَصِيرُ.", 1),
-            WidgetZikrItem("أذكار المساء", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.", 3),
-            WidgetZikrItem("أذكار المساء", "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا.", 3),
-            WidgetZikrItem("أذكار المساء", "حَسْبِيَ اللَّهُ لَا إِلَهَ إِلَّا هُوَ عَلَيْهِ تَوَكَّلْتُ وَهُوَ رَبُّ الْعَرْشِ الْعَظِيمِ.", 7),
-            WidgetZikrItem("أذكار المساء", "أَعُوذُ بِكَلِمَاتِ اللَّهِ التَّامَّاتِ مِنْ شَرِّ مَا خَلَقَ.", 3),
-        )
-        "sleep" -> listOf(
-            WidgetZikrItem("أذكار النوم", "بِاسْمِكَ رَبِّي وَضَعْتُ جَنْبِي، وَبِكَ أَرْفَعُهُ، فَإِنْ أَمْسَكْتَ نَفْسِي فَارْحَمْهَا، وَإِنْ أَرْسَلْتَهَا فَاحْفَظْهَا بِمَا تَحْفَظُ بِهِ عِبَادَكَ الصَّالِحِينَ.", 1),
-            WidgetZikrItem("أذكار النوم", "اللَّهُمَّ قِنِي عَذَابَكَ يَوْمَ تَبْعَثُ عِبَادَكَ.", 3),
-            WidgetZikrItem("أذكار النوم", "بِاسْمِكَ اللَّهُمَّ أَمُوتُ وَأَحْيَا.", 1),
-            WidgetZikrItem("أذكار النوم", "سُبْحَانَ اللَّهِ (ثلاثاً وثلاثين)، وَالْحَمْدُ لِلَّهِ (ثلاثاً وثلاثين)، وَاللَّهُ أَكْبَرُ (أربعاً وثلاثين).", 33),
-            WidgetZikrItem("أذكار النوم", "الْحَمْدُ لِلَّهِ الَّذِي أَطْعَمَنَا وَسَقَانَا، وَكَفَانَا، وَآوَانَا، فَكَمْ مِمَّنْ لَا كَافِيَ لَهُ وَلَا مُؤْوِيَ.", 1),
-            WidgetZikrItem("أذكار النوم", "اللَّهُمَّ إِنَّكَ خَلَقْتَ نَفْسِي وَأَنْتَ تَوَفَّاهَا، لَكَ مَمَاتُهَا وَمَحْيَاهَا.", 1),
-        )
-        "after_prayer" -> listOf(
-            WidgetZikrItem("أذكار بعد الصلاة", "أَسْتَغْفِرُ اللَّهَ (ثلاثاً)، اللَّهُمَّ أَنْتَ السَّلَامُ وَمِنْكَ السَّلَامُ، تَبَارَكْتَ يَا ذَا الْجَلَالِ وَالْإِكْرَامِ.", 1),
-            WidgetZikrItem("أذكار بعد الصلاة", "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.", 1),
-            WidgetZikrItem("أذكار بعد الصلاة", "اللَّهُمَّ أَعِنِّي عَلَى ذِكْرِكَ، وَشُكْرِكَ، وَحُسْنِ عِبَادَتِكَ.", 1),
-            WidgetZikrItem("أذكار بعد الصلاة", "سُبْحَانَ اللَّهِ، وَالْحَمْدُ لِلَّهِ، وَاللَّهُ أَكْبَرُ (ثلاثاً وثلاثين).", 33),
-        )
-        "tasbeeh" -> listOf(
-            WidgetZikrItem("تسبيح وذكر", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ، سُبْحَانَ اللَّهِ الْعَظِيمِ.", 100),
-            WidgetZikrItem("تسبيح وذكر", "لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ.", 100),
-            WidgetZikrItem("تسبيح وذكر", "أَسْتَغْفِرُ اللَّهَ الْعَظِيمَ وَأَتُوبُ إِلَيْهِ.", 100),
-            WidgetZikrItem("تسبيح وذكر", "لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللَّهِ.", 33),
-            WidgetZikrItem("تسبيح وذكر", "اللَّهُمَّ صَلِّ وَسَلِّمْ وَبَارِكْ عَلَى نَبِيِّنَا مُحَمَّدٍ.", 100),
-        )
-        else -> listOf(
-            WidgetZikrItem("أذكار الصباح", "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ.", 1),
-            WidgetZikrItem("أذكار الصباح", "سُبْحَانَ اللَّهِ وَبِحَمْدِهِ: عَدَدَ خَلْقِهِ، وَرِضَا نَفْسِهِ، وَزِنَةَ عَرْشِهِ، وَمِدَادَ كَلِمَاتِهِ.", 3),
-            WidgetZikrItem("أذكار الصباح", "بِسْمِ اللَّهِ الَّذِي لَا يَضُرُّ مَعَ اسْمِهِ شَيْءٌ فِي الْأَرْضِ وَلَا فِي السَّمَاءِ وَهُوَ السَّمِيعُ الْعَلِيمُ.", 3),
-            WidgetZikrItem("أذكار الصباح", "اللَّهُمَّ بِكَ أَصْبَحْنَا، وَبِكَ أَمْسَيْنَا، وَبِكَ نَحْيَا، وَبِكَ نَمُوتُ، وَإِلَيْكَ النُّشُورُ.", 1),
-            WidgetZikrItem("أذكار الصباح", "رَضِيتُ بِاللَّهِ رَبًّا، وَبِالْإِسْلَامِ دِينًا، وَبِمُحَمَّدٍ صَلَّى اللَّهُ عَلَيْهِ وَسَلَّمَ نَبِيًّا.", 3),
-            WidgetZikrItem("أذكار الصباح", "يَا حَيُّ يَا قَيُّومُ بِرَحْمَتِكَ أَسْتَغِيثُ أَصْلِحْ لِي شَأْنِي كُلَّهُ وَلَا تَكِلْنِي إِلَى نَفْسِي طَرْفَةَ عَيْنٍ.", 1),
-        )
-    }
-
     fun computePrayerSnapshot(context: Context): WidgetPrayerSnapshot {
         val settings = AlarmStore.loadSettingsJson(context)
         val lat = settings?.optDouble("lat", 30.0444)?.takeIf { !it.isNaN() } ?: 30.0444
@@ -250,7 +275,7 @@ object WidgetStore {
         val dstMs = (settings?.optInt("dstOffsetHours", 0) ?: 0) * 3600_000L
 
         val coords = Coordinates(lat, lng)
-        val params = resolveParameters(settings)
+        val params = AlarmStore.resolveParameters(settings)
 
         val nowMs = System.currentTimeMillis()
         val todayCal = Calendar.getInstance()
@@ -322,32 +347,6 @@ object WidgetStore {
                 ?.optInt("minuteAdjustment", 0) ?: 0
             date.time + dstMs + adjMin * 60_000L
         }
-    }
-
-    private fun resolveParameters(settings: JSONObject?): CalculationParameters {
-        val method = when (settings?.optString("method", "egyptian")) {
-            "ummAlQura" -> CalculationMethod.UMM_AL_QURA
-            "muslimWorldLeague" -> CalculationMethod.MUSLIM_WORLD_LEAGUE
-            "karachi" -> CalculationMethod.KARACHI
-            "dubai" -> CalculationMethod.DUBAI
-            "qatar" -> CalculationMethod.QATAR
-            "kuwait" -> CalculationMethod.KUWAIT
-            "northAmerica" -> CalculationMethod.NORTH_AMERICA
-            "moonsightingCommittee" -> CalculationMethod.MOON_SIGHTING_COMMITTEE
-            else -> CalculationMethod.EGYPTIAN
-        }
-        val params = method.parameters
-        params.madhab = if (settings?.optString("madhab", "shafi") == "hanafi") {
-            Madhab.HANAFI
-        } else {
-            Madhab.SHAFI
-        }
-        params.highLatitudeRule = when (settings?.optString("highLatRule", "middleOfTheNight")) {
-            "seventhOfTheNight" -> HighLatitudeRule.SEVENTH_OF_THE_NIGHT
-            "twilightAngle" -> HighLatitudeRule.TWILIGHT_ANGLE
-            else -> HighLatitudeRule.MIDDLE_OF_THE_NIGHT
-        }
-        return params
     }
 
     fun formatTime12Ar(epochMs: Long): String {

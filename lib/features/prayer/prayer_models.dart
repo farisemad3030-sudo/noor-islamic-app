@@ -74,17 +74,45 @@ enum HighLatRuleOption {
 }
 
 enum AdhanSoundOption {
-  adhanFull('adhan_full', 'الأذان الكامل (٢:٣٤ د — ملكية عامة CC0)'),
-  adhanShort('adhan_short', 'الأذان المختصر (٠:٤٢ د — ملكية عامة CC0)'),
-  iqamaChime('iqama_chime', 'تنبيه الإقامة الهادئ (٠:٠٦ د)');
+  adhanMakkah('adhan_makkah', 'أذان الحرم المكي — الشيخ علي ملا', 'أذان كامل · ٤:٠٢ د'),
+  adhanAlafasy('adhan_alafasy', 'أذان الشيخ مشاري العفاسي', 'أذان كامل · ٣:٠٧ د'),
+  adhanFull('adhan_full', 'الأذان الكلاسيكي', 'أذان كامل · ٢:٣٤ د'),
+  iqamaShort1('iqama_short_1', 'أذان الإقامة ١ (قصير)', 'إقامة بصوت مؤذن · ٠:٢٩ د'),
+  iqamaShort2('iqama_short_2', 'أذان الإقامة ٢', 'إقامة بصوت مؤذن · ٠:٤٣ د'),
+  iqamaChime('iqama_chime', 'نغمة الإقامة الهادئة', 'تنبيه هادئ · ٠:٠٦ د');
 
-  const AdhanSoundOption(this.key, this.titleAr);
+  const AdhanSoundOption(this.key, this.titleAr, this.subtitleAr);
   final String key;
   final String titleAr;
+  final String subtitleAr;
+
+  static const List<AdhanSoundOption> adhanChoices = [
+    adhanMakkah,
+    adhanAlafasy,
+    adhanFull,
+    iqamaShort1,
+    iqamaShort2,
+  ];
+
+  static const List<AdhanSoundOption> iqamaChoices = [
+    iqamaChime,
+    iqamaShort1,
+    iqamaShort2,
+  ];
+
+  static String migrateLegacyKey(String? raw, {required String fallback}) {
+    if (raw == null || raw.isEmpty) return fallback;
+    if (raw == 'adhan_short') return iqamaShort1.key;
+    for (final s in AdhanSoundOption.values) {
+      if (s.key == raw) return s.key;
+    }
+    return fallback;
+  }
 
   static AdhanSoundOption fromKey(String? key) {
+    final normalized = migrateLegacyKey(key, fallback: adhanFull.key);
     return AdhanSoundOption.values.firstWhere(
-      (s) => s.key == key,
+      (s) => s.key == normalized,
       orElse: () => AdhanSoundOption.adhanFull,
     );
   }
@@ -118,8 +146,14 @@ class PerPrayerConfig {
       preAdhanEnabled: json['preAdhanEnabled'] as bool? ?? false,
       preAdhanOffsetMin: (json['preAdhanOffsetMin'] as num?)?.toInt() ?? 10,
       minuteAdjustment: (json['minuteAdjustment'] as num?)?.toInt() ?? 0,
-      adhanSound: json['adhanSound'] as String? ?? 'adhan_full',
-      iqamaSound: json['iqamaSound'] as String? ?? 'iqama_chime',
+      adhanSound: AdhanSoundOption.migrateLegacyKey(
+        json['adhanSound'] as String?,
+        fallback: AdhanSoundOption.adhanFull.key,
+      ),
+      iqamaSound: AdhanSoundOption.migrateLegacyKey(
+        json['iqamaSound'] as String?,
+        fallback: AdhanSoundOption.iqamaChime.key,
+      ),
     );
   }
 
@@ -182,6 +216,24 @@ enum AdhanDisplayStyle {
   }
 }
 
+/// Controls how Adhan audio behaves when the phone is on Silent, Vibrate, or DND.
+enum AdhanAudioMode {
+  respectSilent('respect_silent', 'يحترم الصامت'),
+  fajrAlarmOnly('fajr_alarm_only', 'الفجر فقط كمنبّه'),
+  alwaysAlarm('always_alarm', 'كمنبّه للكل');
+
+  const AdhanAudioMode(this.key, this.titleAr);
+  final String key;
+  final String titleAr;
+
+  static AdhanAudioMode fromKey(String? key) {
+    return AdhanAudioMode.values.firstWhere(
+      (m) => m.key == key,
+      orElse: () => AdhanAudioMode.respectSilent,
+    );
+  }
+}
+
 class PrayerSettings {
   const PrayerSettings({
     this.cityId = 'eg_cairo',
@@ -197,6 +249,7 @@ class PrayerSettings {
     this.hijriOffsetDays = 0,
     this.countdownNotifEnabled = true,
     this.adhanDisplayStyle = AdhanDisplayStyle.fullscreen,
+    this.adhanAudioMode = AdhanAudioMode.respectSilent,
     required this.prayers,
   });
 
@@ -237,6 +290,8 @@ class PrayerSettings {
         countdownNotifEnabled: map['countdownNotifEnabled'] as bool? ?? true,
         adhanDisplayStyle:
             AdhanDisplayStyle.fromKey(map['adhanDisplayStyle'] as String?),
+        adhanAudioMode:
+            AdhanAudioMode.fromKey(map['adhanAudioMode'] as String?),
         prayers: prayers,
       );
     } catch (_) {
@@ -257,10 +312,57 @@ class PrayerSettings {
   final int hijriOffsetDays; // -2..+2 manual moon-sighting adjustment
   final bool countdownNotifEnabled;
   final AdhanDisplayStyle adhanDisplayStyle;
+  final AdhanAudioMode adhanAudioMode;
   final Map<FardPrayer, PerPrayerConfig> prayers;
 
   PerPrayerConfig configFor(FardPrayer prayer) =>
       prayers[prayer] ?? PerPrayerConfig.defaultsFor(prayer);
+
+  /// Returns the shared Adhan sound key if all 5 fard prayers use the same
+  /// sound, or `null` when customized individually.
+  String? get uniformAdhanSound {
+    final first = configFor(FardPrayer.fajr).adhanSound;
+    for (final p in FardPrayer.values) {
+      if (configFor(p).adhanSound != first) return null;
+    }
+    return first;
+  }
+
+  /// Applies [soundKey] as the Adhan sound for all 5 fard prayers at once.
+  PrayerSettings withAllPrayersAdhanSound(String soundKey) {
+    final normalized = AdhanSoundOption.migrateLegacyKey(
+      soundKey,
+      fallback: AdhanSoundOption.adhanFull.key,
+    );
+    final nextMap = <FardPrayer, PerPrayerConfig>{
+      for (final p in FardPrayer.values)
+        p: configFor(p).copyWith(adhanSound: normalized),
+    };
+    return copyWith(prayers: nextMap);
+  }
+
+  /// Returns the shared Iqama sound key if all 5 fard prayers use the same
+  /// sound, or `null` when customized individually.
+  String? get uniformIqamaSound {
+    final first = configFor(FardPrayer.fajr).iqamaSound;
+    for (final p in FardPrayer.values) {
+      if (configFor(p).iqamaSound != first) return null;
+    }
+    return first;
+  }
+
+  /// Applies [soundKey] as the Iqama sound for all 5 fard prayers at once.
+  PrayerSettings withAllPrayersIqamaSound(String soundKey) {
+    final normalized = AdhanSoundOption.migrateLegacyKey(
+      soundKey,
+      fallback: AdhanSoundOption.iqamaChime.key,
+    );
+    final nextMap = <FardPrayer, PerPrayerConfig>{
+      for (final p in FardPrayer.values)
+        p: configFor(p).copyWith(iqamaSound: normalized),
+    };
+    return copyWith(prayers: nextMap);
+  }
 
   PrayerSettings copyWith({
     String? cityId,
@@ -276,6 +378,7 @@ class PrayerSettings {
     int? hijriOffsetDays,
     bool? countdownNotifEnabled,
     AdhanDisplayStyle? adhanDisplayStyle,
+    AdhanAudioMode? adhanAudioMode,
     Map<FardPrayer, PerPrayerConfig>? prayers,
   }) {
     return PrayerSettings(
@@ -293,6 +396,7 @@ class PrayerSettings {
       countdownNotifEnabled:
           countdownNotifEnabled ?? this.countdownNotifEnabled,
       adhanDisplayStyle: adhanDisplayStyle ?? this.adhanDisplayStyle,
+      adhanAudioMode: adhanAudioMode ?? this.adhanAudioMode,
       prayers: prayers ?? this.prayers,
     );
   }
@@ -320,6 +424,7 @@ class PrayerSettings {
         'hijriOffsetDays': hijriOffsetDays,
         'countdownNotifEnabled': countdownNotifEnabled,
         'adhanDisplayStyle': adhanDisplayStyle.key,
+        'adhanAudioMode': adhanAudioMode.key,
         'prayers': {
           for (final entry in prayers.entries)
             entry.key.key: entry.value.toJson(),

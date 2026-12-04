@@ -195,10 +195,10 @@ class AzkarRemindersNotifier extends Notifier<AzkarRemindersSettings> {
       reminderSettings: settings,
     );
     if (events.isEmpty) {
-      await bridge.cancelAll();
+      await bridge.cancelAll(settings: settings);
       return 0;
     }
-    return bridge.schedule(events);
+    return bridge.schedule(events, settings: settings);
   }
 }
 

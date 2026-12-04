@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/compact_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/widget_bg_dark"
+    android:gravity="center_vertical"
+    android:layoutDirection="rtl"
+    android:orientation="horizontal"
+    android:paddingLeft="12dp"
+    android:paddingTop="10dp"
+    android:paddingRight="12dp"
+    android:paddingBottom="10dp">
+
+    <ImageView
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:contentDescription="نور"
+        android:src="@mipmap/ic_launcher" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="10dp"
+        android:layout_marginEnd="8dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <TextView
+            android:id="@+id/tv_compact_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="حان الآن أذان العصر"
+            android:textColor="#FFFFFF"
+            android:textSize="14.5sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tv_compact_subtitle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="حيّ على الصلاة · حيّ على الفلاح"
+            android:textColor="#C2DBD1"
+            android:textSize="11.5sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/btn_compact_stop"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:background="@drawable/notif_btn_stop"
+        android:gravity="center"
+        android:minWidth="92dp"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:text="■ إيقاف"
+        android:textColor="#FFFFFF"
+        android:textSize="13.5sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/btn_compact_prayed"
+        android:layout_width="wrap_content"
+        android:layout_height="40dp"
+        android:background="@drawable/notif_btn_gold"
+        android:gravity="center"
+        android:minWidth="86dp"
+        android:paddingLeft="14dp"
+        android:paddingRight="14dp"
+        android:text="صلّيت ✓"
+        android:textColor="#E7CE8A"
+        android:textSize="13.5sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

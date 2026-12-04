@@ -1,44 +1,16 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import '../../core/utils/arabic_utils.dart';
 import '../prayer/prayer_models.dart';
 import '../prayer/prayer_times_service.dart';
 
 /// Strip Arabic diacritics & normalize alef/ya/ta marbuta for search.
-String normalizeExtrasArabic(String input) {
-  var s = input.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '');
-  s = s
-      .replaceAll('أ', 'ا')
-      .replaceAll('إ', 'ا')
-      .replaceAll('آ', 'ا')
-      .replaceAll('ٱ', 'ا')
-      .replaceAll('ى', 'ي')
-      .replaceAll('ة', 'ه');
-  return s.replaceAll(RegExp(r'\s+'), ' ').trim();
-}
+String normalizeExtrasArabic(String input) =>
+    ArabicUtils.normalizeForSearch(input);
 
 /// Convert Western digits to Eastern Arabic-Indic digits for UI polish.
-String toArabicDigitsExtras(Object value) {
-  const map = <String, String>{
-    '0': '٠',
-    '1': '١',
-    '2': '٢',
-    '3': '٣',
-    '4': '٤',
-    '5': '٥',
-    '6': '٦',
-    '7': '٧',
-    '8': '٨',
-    '9': '٩',
-  };
-  final raw = value.toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < raw.length; i++) {
-    final ch = raw[i];
-    buf.write(map[ch] ?? ch);
-  }
-  return buf.toString();
-}
+String toArabicDigitsExtras(Object value) => ArabicUtils.toArabicDigits(value);
 
 // ============================================================================
 // 1. 99 Names of Allah (أسماء الله الحسنى)
@@ -144,10 +116,34 @@ class NamesOfAllahDataset {
 // 2. Qibla & Sensor Math
 // ============================================================================
 
+enum QiblaAccuracyLevel {
+  high,
+  medium,
+  low,
+}
+
 abstract final class QiblaMath {
   static const double kaabaLat = 21.422487;
   static const double kaabaLng = 39.826206;
   static const double _earthRadiusKm = 6371.0088;
+
+  /// Classifies `flutter_compass` error-degree accuracy (`<= 0` unknown,
+  /// Android: `15` high / `30` medium / `45` low; iOS: degrees error where smaller is better).
+  static QiblaAccuracyLevel classifyAccuracy(double? accuracy) {
+    if (accuracy == null || accuracy <= 0) return QiblaAccuracyLevel.low;
+    if (accuracy <= 15.0) return QiblaAccuracyLevel.high;
+    if (accuracy <= 30.0) return QiblaAccuracyLevel.medium;
+    return QiblaAccuracyLevel.low;
+  }
+
+  /// Converts a Magnetic North heading in degrees into a normalized True North
+  /// heading `[0, 360)` by adding geomagnetic declination (East positive).
+  static double magneticToTrueHeading(
+    double magneticHeading,
+    double declinationDegrees,
+  ) {
+    return ((magneticHeading + declinationDegrees) % 360.0 + 360.0) % 360.0;
+  }
 
   /// Great-circle Haversine distance in kilometers to the Kaaba in Makkah.
   static double distanceToMakkahKm(double lat, double lng) {
@@ -322,12 +318,7 @@ class TasbeehState {
         orElse: () => phrases.first,
       );
 
-  static String dayKey(DateTime day) {
-    final y = day.year.toString().padLeft(4, '0');
-    final m = day.month.toString().padLeft(2, '0');
-    final d = day.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
+  static String dayKey(DateTime day) => ArabicUtils.formatDayKey(day);
 
   int countForDay(DateTime day) => dailyCounts[dayKey(day)] ?? 0;
 
@@ -414,12 +405,7 @@ class TasbeehState {
 // ============================================================================
 
 abstract final class PrayerTrackerStats {
-  static String dateKey(DateTime day) {
-    final y = day.year.toString().padLeft(4, '0');
-    final m = day.month.toString().padLeft(2, '0');
-    final d = day.day.toString().padLeft(2, '0');
-    return '$y-$m-$d';
-  }
+  static String dateKey(DateTime day) => ArabicUtils.formatDayKey(day);
 
   static String entryKey(DateTime day, FardPrayer prayer) {
     return '${dateKey(day)}:${prayer.key}';

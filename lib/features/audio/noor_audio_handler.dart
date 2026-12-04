@@ -338,6 +338,7 @@ class NoorAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         sources,
         initialIndex: startIndex,
         initialPosition: Duration.zero,
+        preload: false,
       );
       _onQueueIndexChanged(startIndex);
       unawaited(_player!.play());
@@ -447,6 +448,7 @@ class NoorAudioHandler extends BaseAudioHandler with QueueHandler, SeekHandler {
         sources,
         initialIndex: startIndex,
         initialPosition: Duration.zero,
+        preload: false,
       );
       _onQueueIndexChanged(startIndex);
       unawaited(_player!.play());

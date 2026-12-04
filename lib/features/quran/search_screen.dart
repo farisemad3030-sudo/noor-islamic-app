@@ -214,12 +214,24 @@ class _QuranSearchScreenState extends ConsumerState<QuranSearchScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            hit.textUthmani,
+                            formatQuranTextForDisplay(hit.textUthmani),
                             textDirection: TextDirection.rtl,
+                            textAlign: TextAlign.start,
+                            strutStyle: const StrutStyle(
+                              fontFamily: 'UthmanicHafs',
+                              fontSize: 23,
+                              height: 2.15,
+                              forceStrutHeight: true,
+                            ),
+                            textHeightBehavior: const TextHeightBehavior(
+                              applyHeightToFirstAscent: true,
+                              applyHeightToLastDescent: true,
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
                             style: TextStyle(
-                              fontFamily: 'Amiri',
-                              fontSize: 21,
-                              height: 1.8,
+                              fontFamily: 'UthmanicHafs',
+                              fontSize: 23,
+                              height: 2.15,
                               color: theme.colorScheme.onSurface,
                             ),
                           ),

@@ -8,10 +8,14 @@ class RemindersBridgeClient {
 
   static const _channel = MethodChannel('app/reminders');
 
-  Future<int> schedule(List<ScheduledReminderEvent> events) async {
+  Future<int> schedule(
+    List<ScheduledReminderEvent> events, {
+    AzkarRemindersSettings? settings,
+  }) async {
     try {
       final count = await _channel.invokeMethod<int>('schedule', {
         'events': events.map((e) => e.toMap()).toList(growable: false),
+        if (settings != null) 'settingsJson': settings.toJsonString(),
       });
       return count ?? 0;
     } on MissingPluginException {
@@ -21,9 +25,11 @@ class RemindersBridgeClient {
     }
   }
 
-  Future<void> cancelAll() async {
+  Future<void> cancelAll({AzkarRemindersSettings? settings}) async {
     try {
-      await _channel.invokeMethod<bool>('cancelAll');
+      await _channel.invokeMethod<bool>('cancelAll', {
+        if (settings != null) 'settingsJson': settings.toJsonString(),
+      });
     } on MissingPluginException {
       // No-op in headless widget tests
     } on PlatformException {
