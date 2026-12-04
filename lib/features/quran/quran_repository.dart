@@ -133,10 +133,9 @@ class QuranRepository {
       data.offsetInBytes,
       data.lengthInBytes,
     );
-    if (targetFile.existsSync() && targetFile.lengthSync() == bytes.length) {
-      if (expectedStamp != null) {
-        await stampFile.writeAsString(expectedStamp, flush: true);
-      }
+    if (expectedStamp == null &&
+        targetFile.existsSync() &&
+        targetFile.lengthSync() == bytes.length) {
       return targetFile.path;
     }
     final tmp = File('${targetFile.path}.tmp');
@@ -379,6 +378,31 @@ class QuranRepository {
       }
     }
 
+    final ayahBoxes = <MushafAyahBox>[];
+    try {
+      final boxRows = _mushafDb!.select('''
+        SELECT line_number, sura, aya, min_x, min_y, max_x, max_y
+        FROM mushaf_ayah_box
+        WHERE page_number = ?
+        ORDER BY id ASC
+      ''', [safePage]);
+      for (final r in boxRows) {
+        ayahBoxes.add(
+          MushafAyahBox(
+            lineNumber: r['line_number'] as int,
+            sura: r['sura'] as int,
+            aya: r['aya'] as int,
+            minX: (r['min_x'] as num).toDouble(),
+            minY: (r['min_y'] as num).toDouble(),
+            maxX: (r['max_x'] as num).toDouble(),
+            maxY: (r['max_y'] as num).toDouble(),
+          ),
+        );
+      }
+    } catch (_) {
+      // Graceful fallback to heuristic estimation if table absent
+    }
+
     final firstAyah = ayahs.isNotEmpty ? ayahs.first : null;
     final built = MushafPageData(
       pageNumber: safePage,
@@ -388,6 +412,7 @@ class QuranRepository {
       ayahs: ayahs,
       suraNames: suraNames,
       surasStartingOnPage: surasStarting,
+      ayahBoxes: List<MushafAyahBox>.unmodifiable(ayahBoxes),
     );
 
     _mushafPageCache[safePage] = built;

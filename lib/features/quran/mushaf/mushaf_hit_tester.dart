@@ -439,9 +439,24 @@ abstract final class MushafHitTester {
   }
 
   /// Builds ordered, non-overlapping normalized [AyahLineRect] segments for every
-  /// verse run on [pageData] (handling Pages 1–2 medallions, Pages 3–604 15-line
-  /// justified frames, Surah header gaps, and short centered closing lines).
+  /// verse run on [pageData]. Uses pixel-exact precomputed boxes from
+  /// `mushaf_ayah_box` (calibrated directly from `p001..p604.png`) when present,
+  /// with heuristic fallback for synthetic/in-memory pages.
   static List<AyahLineRect> buildPageSegments(MushafPageData pageData) {
+    if (pageData.ayahBoxes.isNotEmpty) {
+      return [
+        for (final b in pageData.ayahBoxes)
+          AyahLineRect(
+            surah: b.sura,
+            ayah: b.aya,
+            lineNumber: b.lineNumber,
+            minX: b.minX,
+            minY: b.minY,
+            maxX: b.maxX,
+            maxY: b.maxY,
+          ),
+      ];
+    }
     final out = <AyahLineRect>[];
     final sortedLines = pageData.tokensByLine.keys.toList()..sort();
     for (final lineNum in sortedLines) {

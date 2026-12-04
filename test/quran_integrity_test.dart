@@ -560,6 +560,24 @@ void main() {
         );
       }
 
+      // Page 77 (Surah An-Nisa 1441H: line 1 header, line 2 Basmala, line 3 Ayah 1, line 12 Ayah 5 -> Ayah 6)
+      final p77 = await localRepo.getMushafPage(77);
+      expect(p77.ayahBoxes, isNotEmpty);
+      // Basmala row (line 2, y ~ 0.17) must NOT be highlighted as any ayah
+      expect(
+        p77.ayahBoxes.where((b) => b.lineNumber == 2),
+        isEmpty,
+      );
+      // Ayah 5 (An-Nisa 4:5) spans lines 10, 11, 12; tapping Ayah 5 on line 12 right side hits (4, 5)
+      final r45 = computeAyahHighlightRects(pageData: p77, sura: 4, aya: 5);
+      expect(r45.length, 3);
+      for (final rect in r45) {
+        expect(
+          hitTestAyahAtNormalizedPoint(pageData: p77, normPoint: rect.center),
+          (4, 5),
+        );
+      }
+
       // Page 604 (Short closing surahs 112, 113, 114)
       final p604 = await localRepo.getMushafPage(604);
       final r1146 = computeAyahHighlightRects(pageData: p604, sura: 114, aya: 6);

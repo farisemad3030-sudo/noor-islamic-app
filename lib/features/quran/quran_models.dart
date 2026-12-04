@@ -251,6 +251,26 @@ class MushafToken {
   bool get isAyahEnd => charType == 'end';
 }
 
+class MushafAyahBox {
+  const MushafAyahBox({
+    required this.lineNumber,
+    required this.sura,
+    required this.aya,
+    required this.minX,
+    required this.minY,
+    required this.maxX,
+    required this.maxY,
+  });
+
+  final int lineNumber;
+  final int sura;
+  final int aya;
+  final double minX;
+  final double minY;
+  final double maxX;
+  final double maxY;
+}
+
 class MushafPageData {
   const MushafPageData({
     required this.pageNumber,
@@ -260,6 +280,7 @@ class MushafPageData {
     required this.ayahs,
     required this.suraNames,
     required this.surasStartingOnPage,
+    this.ayahBoxes = const <MushafAyahBox>[],
   });
 
   final int pageNumber;
@@ -271,6 +292,10 @@ class MushafPageData {
 
   /// Surah ID -> line_number of its first verse token on this page.
   final Map<int, int> surasStartingOnPage;
+
+  /// Pixel-exact normalized `[0..1]` Ayah bounding boxes calibrated directly
+  /// from the bundled KFGQPC 1441H Mushaf PNG pages (`mushaf_ayah_box` table).
+  final List<MushafAyahBox> ayahBoxes;
 
   String get primarySuraName =>
       ayahs.isNotEmpty ? (suraNames[ayahs.first.sura] ?? '') : '';

@@ -229,7 +229,7 @@ Noor follows defense-in-depth mobile security standards (see [`SECURITY.md`](SEC
 - **SHA-256 Verified Auto-Updates:** In-app updates download exclusively over HTTPS from official GitHub release hosts and cryptographically verify the APK's **SHA-256** digest before handing off to Android's installer via least-privilege `FileProvider`.
 - **Verify Official APK Signature:**
   ```bash
-  apksigner verify --print-certs noor-v1.3.2-arm64-release.apk
+  apksigner verify --print-certs noor-v1.3.3-arm64-release.apk
   ```
   Permanent Certificate SHA-256: `743c7f368e6c00d9be3a5579773dc801d674be0082860c996fbf4fa92b47dfac`
 
@@ -238,7 +238,7 @@ Noor follows defense-in-depth mobile security standards (see [`SECURITY.md`](SEC
 ## Install & Build
 
 ### Download Ready-to-Install Android APK
-Grab the latest verified release directly from [**GitHub Releases (`v1.3.2`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.3.2-arm64-release.apk`, Android 7.0+).
+Grab the latest verified release directly from [**GitHub Releases (`v1.3.3`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.3.3-arm64-release.apk`, Android 7.0+).
 
 ### Build From Source
 Requires **Flutter 3.50+**, **Dart 3.14+**, and **Android SDK 34+**.

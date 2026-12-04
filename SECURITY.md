@@ -28,7 +28,7 @@ Every official APK published on [GitHub Releases](https://github.com/farisemad30
 Before installing manually, you can verify the APK signing certificate using Android's `apksigner`:
 
 ```bash
-apksigner verify --print-certs noor-v1.3.2-arm64-release.apk
+apksigner verify --print-certs noor-v1.3.3-arm64-release.apk
 ```
 
 Confirm it matches **exactly**:
