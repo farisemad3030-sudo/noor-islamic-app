@@ -227,29 +227,6 @@ class QuranScreen extends ConsumerWidget {
                               onPressed: () => context.push('/audio/reciters'),
                             ),
                             const SizedBox(width: 8),
-                            ChoiceChip(
-                              label: const Text('عرض المصحف (٦٠٤)'),
-                              selected: lastRead.mode == QuranReadingMode.mushaf,
-                              onSelected: (_) => unawaited(
-                                ref
-                                    .read(lastReadProvider.notifier)
-                                    .setPreferredMode(QuranReadingMode.mushaf),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            ChoiceChip(
-                              label: const Text('قائمة الآيات والتفسير'),
-                              selected:
-                                  lastRead.mode == QuranReadingMode.verseList,
-                              onSelected: (_) => unawaited(
-                                ref
-                                    .read(lastReadProvider.notifier)
-                                    .setPreferredMode(
-                                      QuranReadingMode.verseList,
-                                    ),
-                              ),
-                            ),
-                            const SizedBox(width: 8),
                             ActionChip(
                               avatar: const Icon(
                                 Icons.find_in_page_outlined,
@@ -414,14 +391,11 @@ class _SurahIndexTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final altMode = preferredMode == QuranReadingMode.mushaf
-        ? QuranReadingMode.verseList
-        : QuranReadingMode.mushaf;
 
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
-        onTap: () => onOpen(preferredMode),
+        onTap: () => onOpen(QuranReadingMode.mushaf),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           child: Row(
@@ -450,18 +424,10 @@ class _SurahIndexTile extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: altMode == QuranReadingMode.mushaf
-                    ? 'فتح في المصحف'
-                    : 'فتح كقائمة آيات',
-                onPressed: () => onOpen(altMode),
-                icon: Icon(
-                  altMode == QuranReadingMode.mushaf
-                      ? Icons.menu_book_outlined
-                      : Icons.view_agenda_outlined,
-                  size: 20,
-                  color: theme.colorScheme.primary,
-                ),
+              Icon(
+                Icons.menu_book_outlined,
+                size: 20,
+                color: theme.colorScheme.primary,
               ),
             ],
           ),

@@ -84,7 +84,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'Quran tab lists Surahs/Juz/Hizb, opens Mushaf, switches to Verse list, and opens Tafsir sheet',
+    'Quran tab lists Surahs/Juz/Hizb, opens 604-page Mushaf, opens Tafsir sheet directly, and saves bookmark',
     (tester) async {
       await _pumpApp(tester);
 
@@ -93,52 +93,33 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
 
-      // Index shows Surahs & Juz tabs
+      // Index shows Surahs & Juz tabs (and no Verse-list toggle)
       expect(find.text('سورة الفاتحة'), findsOneWidget);
       expect(find.text('سورة البقرة'), findsOneWidget);
       expect(find.text('الأجزاء (٣٠)'), findsOneWidget);
+      expect(find.text('قائمة الآيات والتفسير'), findsNothing);
 
-      // Open Al-Fatihah from Surah index in Mushaf mode (default)
+      // Open Al-Fatihah from Surah index directly in Mushaf mode
       await tester.tap(find.text('سورة الفاتحة'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       await tester.pumpAndSettle();
 
       expect(find.text('صفحة ١ من ٦٠٤ · الجزء ١'), findsOneWidget);
-      expect(find.textContaining('جاري تحميل خط'), findsNothing);
+      expect(find.byTooltip('عرض الآيات'), findsNothing);
 
       // Verify 1-finger horizontal swipe in RTL Mushaf flips smoothly to Page 2
-      // (proving custom scale recognizer yields cleanly to PageView).
       await tester.fling(find.byType(PageView), const Offset(500, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.text('صفحة ٢ من ٦٠٤ · الجزء ١'), findsOneWidget);
 
       // Swipe back to Page 1 and tap directly on Al-Fatihah text inside the
-      // Mushaf WebP canvas to open Al-Tafsir al-Muyassar directly from Mushaf.
+      // Mushaf canvas to open Al-Tafsir al-Muyassar bottom sheet directly.
       await tester.fling(find.byType(PageView), const Offset(-500, 0), 1200);
       await tester.pumpAndSettle();
       expect(find.text('صفحة ١ من ٦٠٤ · الجزء ١'), findsOneWidget);
 
       await tester.tap(find.byType(PageView));
-      await tester.pumpAndSettle();
-      expect(find.text('التفسير الميسر'), findsOneWidget);
-      // Dismiss Tafsir sheet before switching to Verse-list mode
-      Navigator.of(tester.element(find.text('التفسير الميسر'))).pop();
-      await tester.pumpAndSettle();
-
-      // Switch to Verse-list mode (preserves the ayah tapped in Mushaf — Ayah 5!)
-      await tester.tap(find.byTooltip('عرض الآيات'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.pumpAndSettle();
-
-      expect(find.text('مكية · ٧ آية'), findsOneWidget);
-      expect(find.text('آية ٥'), findsOneWidget);
-
-      // Tap Ayah 5 to open Al-Tafsir al-Muyassar bottom sheet
-      await tester.ensureVisible(find.text('آية ٥'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('آية ٥'));
       await tester.pumpAndSettle();
       expect(find.text('التفسير الميسر'), findsOneWidget);
       expect(find.text('علامة مرجعية'), findsOneWidget);

@@ -32,13 +32,11 @@ class MushafPageReader extends ConsumerStatefulWidget {
     required this.initialPage,
     this.initialHighlightedSura,
     this.initialHighlightedAya,
-    required this.onSwitchToVerseList,
   });
 
   final int initialPage;
   final int? initialHighlightedSura;
   final int? initialHighlightedAya;
-  final void Function(int sura, int aya) onSwitchToVerseList;
 
   @override
   ConsumerState<MushafPageReader> createState() => _MushafPageReaderState();
@@ -245,10 +243,8 @@ class _MushafPageReaderState extends ConsumerState<MushafPageReader> {
           appBar: chromeVisible
               ? _MushafTopAppBar(
                   currentPageNotifier: _currentPageNotifier,
-                  selectedAyahNotifier: _selectedAyahNotifier,
                   theme: mushafTheme,
                   zoomScale: externalZoom,
-                  onSwitchToVerseList: widget.onSwitchToVerseList,
                 )
               : null,
           body: SafeArea(
@@ -607,17 +603,13 @@ class _MushafBookTurnTransition extends StatelessWidget {
 class _MushafTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
   const _MushafTopAppBar({
     required this.currentPageNotifier,
-    required this.selectedAyahNotifier,
     required this.theme,
     required this.zoomScale,
-    required this.onSwitchToVerseList,
   });
 
   final ValueNotifier<int> currentPageNotifier;
-  final ValueNotifier<AyahKey?> selectedAyahNotifier;
   final MushafThemeData theme;
   final double zoomScale;
-  final void Function(int sura, int aya) onSwitchToVerseList;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -730,29 +722,6 @@ class _MushafTopAppBar extends ConsumerWidget implements PreferredSizeWidget {
                     : Icons.dark_mode_outlined,
                 size: 19,
                 color: theme.chromeFg,
-              ),
-            ),
-            IconButton(
-              tooltip: 'عرض الآيات',
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 30, minHeight: 36),
-              onPressed: () {
-                final target = pageDataAsync.maybeWhen(
-                  data: (d) => d.ayahs.isNotEmpty
-                      ? (d.ayahs.first.sura, d.ayahs.first.aya)
-                      : (1, 1),
-                  orElse: () => (1, 1),
-                );
-                final selected = selectedAyahNotifier.value;
-                onSwitchToVerseList(
-                  selected?.surah ?? target.$1,
-                  selected?.ayah ?? target.$2,
-                );
-              },
-              icon: Icon(
-                Icons.view_agenda_outlined,
-                size: 20,
-                color: theme.chromeAccent,
               ),
             ),
             PopupMenuButton<String>(

@@ -121,10 +121,9 @@ void main() {
                 ),
               ),
             ],
-            child: MaterialApp(
+            child: const MaterialApp(
               home: MushafPageReader(
                 initialPage: 10,
-                onSwitchToVerseList: (_, _) {},
               ),
             ),
           ),

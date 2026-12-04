@@ -47,7 +47,7 @@ abstract final class AppStrings {
   // Quran Tab Placeholder
   static const quranTitle = 'القرآن الكريم';
   static const quranSubtitle =
-      'مصحف المدينة (٦٠٤ صفحة) · قائمة الآيات · التفسير الميسر · البحث الفوري';
+      'مصحف المدينة (٦٠٤ صفحة) · التفسير الميسر · البحث الفوري · التلاوة';
   static const quranMushafCard = 'المصحف الشريف (٦٠٤ صفحة)';
   static const quranMushafDesc =
       'عرض مطابق لمصحف المدينة بخطوط مجمع الملك فهد مع التلاوة المتزامنة وتقليب الصفحات تلقائياً.';

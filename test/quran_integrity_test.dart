@@ -569,5 +569,34 @@ void main() {
         (114, 6),
       );
     });
+
+    test('formatQuranTextForDisplay forms authentic KFGQPC Lam-Alif Hamza without breaking non-Lam tatweel words', () {
+      // Lam + marks + tatweel + hamza-above + fatha + alef -> drop tatweel for Madinah Lam-Alif ligature
+      expect(
+        formatQuranTextForDisplay('ٱلْـَٔاخِرِ'),
+        'ٱل\u06E1\u0654َاخِرِ',
+      );
+      expect(
+        formatQuranTextForDisplay('بِٱلْـَٔاخِرَةِ').contains('\u0640'),
+        isFalse,
+      );
+      expect(
+        formatQuranTextForDisplay('لَّـَٔاتَيْنَٰهُم').contains('\u0640'),
+        isFalse,
+      );
+      // Superscript alef (2:71) and non-Lam tatweel+hamza words MUST preserve tatweel
+      expect(
+        formatQuranTextForDisplay('ٱلْـَٰٔنَ').contains('\u0640\u0654'),
+        isTrue,
+      );
+      expect(
+        formatQuranTextForDisplay('شَيْـًٔا').contains('\u0640\u0654'),
+        isTrue,
+      );
+      expect(
+        formatQuranTextForDisplay('بِـَٔايَٰتِنَآ').contains('\u0640\u0654'),
+        isTrue,
+      );
+    });
   });
 }

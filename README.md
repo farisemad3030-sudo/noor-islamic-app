@@ -27,7 +27,7 @@
   <img src="https://img.shields.io/badge/Ads%20%26%20Trackers-Zero-146C43?style=flat-square" alt="Zero Ads" />
   <img src="https://img.shields.io/badge/Offline--First-100%25-146C43?style=flat-square" alt="100% Offline" />
   <img src="https://img.shields.io/badge/Religious%20Text-SHA--256%20Locked-B8923A?style=flat-square" alt="SHA-256 Locked" />
-  <img src="https://img.shields.io/badge/Tests-78%2F78%20Passing-146C43?style=flat-square" alt="78/78 Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-79%2F79%20Passing-146C43?style=flat-square" alt="79/79 Tests Passing" />
   <img src="https://img.shields.io/badge/Security-R8%20%2B%20HTTPS%20%2B%20SHA--256-0E4A33?style=flat-square" alt="Security Hardened" />
 </p>
 
@@ -229,7 +229,7 @@ Noor follows defense-in-depth mobile security standards (see [`SECURITY.md`](SEC
 - **SHA-256 Verified Auto-Updates:** In-app updates download exclusively over HTTPS from official GitHub release hosts and cryptographically verify the APK's **SHA-256** digest before handing off to Android's installer via least-privilege `FileProvider`.
 - **Verify Official APK Signature:**
   ```bash
-  apksigner verify --print-certs noor-v1.3.1-arm64-release.apk
+  apksigner verify --print-certs noor-v1.3.2-arm64-release.apk
   ```
   Permanent Certificate SHA-256: `743c7f368e6c00d9be3a5579773dc801d674be0082860c996fbf4fa92b47dfac`
 
@@ -238,7 +238,7 @@ Noor follows defense-in-depth mobile security standards (see [`SECURITY.md`](SEC
 ## Install & Build
 
 ### Download Ready-to-Install Android APK
-Grab the latest verified release directly from [**GitHub Releases (`v1.3.1`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.3.1-arm64-release.apk`, Android 7.0+).
+Grab the latest verified release directly from [**GitHub Releases (`v1.3.2`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.3.2-arm64-release.apk`, Android 7.0+).
 
 ### Build From Source
 Requires **Flutter 3.50+**, **Dart 3.14+**, and **Android SDK 34+**.
@@ -254,7 +254,7 @@ flutter pub get
 # 3. Verify all SHA-256 locked religious data assets offline
 dart run tool/build_data.dart --offline
 
-# 4. Run static analysis & automated tests (78 tests)
+# 4. Run static analysis & automated tests (79 tests)
 flutter analyze
 flutter test
 

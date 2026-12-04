@@ -183,99 +183,9 @@ class _MushafAyahBottomSheetContentState
                   ),
                 ),
                 IconButton(
-                  tooltip: 'الآية السابقة',
+                  tooltip: 'الإبلاغ عن خطأ',
                   visualDensity: VisualDensity.compact,
-                  onPressed: _canGoPrevious ? () => _stepAyah(-1) : null,
-                  icon: const Icon(Icons.chevron_right_rounded, size: 22),
-                ),
-                IconButton(
-                  tooltip: 'الآية التالية',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: _canGoNext ? () => _stepAyah(1) : null,
-                  icon: const Icon(Icons.chevron_left_rounded, size: 22),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-
-            // Snap 1 Quick Action Chips (immediately visible even in compact 24% peek!)
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _MushafSheetActionChip(
-                  icon: Icons.play_circle_outline_rounded,
-                  label: 'تلاوة من هنا',
-                  onTap: () async {
-                    final target = _ayah;
-                    Navigator.of(context).pop();
-                    await startAyahReadAlong(
-                      context: context,
-                      ref: ref,
-                      sura: target.sura,
-                      aya: target.aya,
-                      pageNumber: target.page,
-                    );
-                  },
-                ),
-                _MushafSheetActionChip(
-                  icon: isBookmarked
-                      ? Icons.bookmark_rounded
-                      : Icons.bookmark_border_rounded,
-                  label: isBookmarked ? 'محفوظة' : 'علامة مرجعية',
-                  active: isBookmarked,
-                  onTap: () async {
-                    final added = await ref
-                        .read(quranBookmarksProvider.notifier)
-                        .toggleBookmark(
-                          sura: _ayah.sura,
-                          aya: _ayah.aya,
-                          page: _ayah.page,
-                          suraName: _ayah.suraName,
-                          excerpt: _ayah.bodyWithoutLeadingBasmala,
-                        );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          added
-                              ? 'تمت إضافة الآية إلى العلامات المرجعية'
-                              : 'تمت إزالة العلامة المرجعية',
-                        ),
-                      ),
-                    );
-                  },
-                ),
-                _MushafSheetActionChip(
-                  icon: Icons.copy_rounded,
-                  label: 'نسخ',
-                  onTap: () async {
-                    await Clipboard.setData(ClipboardData(text: _copyableText));
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تم نسخ الآية الكريمة')),
-                    );
-                  },
-                ),
-                _MushafSheetActionChip(
-                  icon: Icons.share_outlined,
-                  label: 'مشاركة',
-                  onTap: () async {
-                    await const NoorActionsClient().shareText(
-                      subject: _citation,
-                      text: _copyableText,
-                    );
-                  },
-                ),
-                _MushafSheetActionChip(
-                  icon: Icons.open_in_full_rounded,
-                  label: 'توسيع التفسير',
-                  onTap: _snapToTafsirSplit,
-                ),
-                _MushafSheetActionChip(
-                  icon: Icons.flag_outlined,
-                  label: 'الإبلاغ عن خطأ',
-                  onTap: () async {
+                  onPressed: () async {
                     await showReportErrorSheet(
                       context: context,
                       subject: 'بلاغ نص قرآني — $_citation',
@@ -283,45 +193,120 @@ class _MushafAyahBottomSheetContentState
                           'المرجع: $_citation (صفحة ${_ayah.page})\nالنص:\n${_ayah.textUthmani}\n\nوصف الملاحظة:\n',
                     );
                   },
+                  icon: Icon(
+                    Icons.flag_outlined,
+                    size: 19,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'الآية السابقة',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _canGoPrevious ? () => _stepAyah(-1) : null,
+                  icon: const Icon(
+                    Icons.keyboard_arrow_right_rounded,
+                    size: 24,
+                    textDirection: TextDirection.ltr,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'الآية التالية',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _canGoNext ? () => _stepAyah(1) : null,
+                  icon: const Icon(
+                    Icons.keyboard_arrow_left_rounded,
+                    size: 24,
+                    textDirection: TextDirection.ltr,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 10),
 
-            // Snap 2: Vocalized Uthmanic Ayah Card (KFGQPC UthmanicHafs + StrutStyle + U+00A0 waqf glue)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: theme.colorScheme.outlineVariant),
-              ),
-              child: SelectableText(
-                formatQuranTextForDisplay(_ayah.textUthmani),
-                textDirection: TextDirection.rtl,
-                textAlign: TextAlign.start,
-                strutStyle: const StrutStyle(
-                  fontFamily: 'UthmanicHafs',
-                  fontSize: 25,
-                  height: 2.2,
-                  forceStrutHeight: true,
-                ),
-                textHeightBehavior: const TextHeightBehavior(
-                  applyHeightToFirstAscent: true,
-                  applyHeightToLastDescent: true,
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-                style: TextStyle(
-                  fontFamily: 'UthmanicHafs',
-                  fontSize: 25,
-                  height: 2.2,
-                  color: theme.colorScheme.onSurface,
-                ),
+            // Snap 1 Quick Action Chips in a single sleek scrollable strip so Ayah & Tafsir appear right away
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _MushafSheetActionChip(
+                    icon: Icons.play_circle_outline_rounded,
+                    label: 'تلاوة من هنا',
+                    onTap: () async {
+                      final target = _ayah;
+                      Navigator.of(context).pop();
+                      await startAyahReadAlong(
+                        context: context,
+                        ref: ref,
+                        sura: target.sura,
+                        aya: target.aya,
+                        pageNumber: target.page,
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _MushafSheetActionChip(
+                    icon: isBookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    label: isBookmarked ? 'محفوظة' : 'علامة مرجعية',
+                    active: isBookmarked,
+                    onTap: () async {
+                      final added = await ref
+                          .read(quranBookmarksProvider.notifier)
+                          .toggleBookmark(
+                            sura: _ayah.sura,
+                            aya: _ayah.aya,
+                            page: _ayah.page,
+                            suraName: _ayah.suraName,
+                            excerpt: _ayah.bodyWithoutLeadingBasmala,
+                          );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            added
+                                ? 'تمت إضافة الآية إلى العلامات المرجعية'
+                                : 'تمت إزالة العلامة المرجعية',
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _MushafSheetActionChip(
+                    icon: Icons.copy_rounded,
+                    label: 'نسخ',
+                    onTap: () async {
+                      await Clipboard.setData(ClipboardData(text: _copyableText));
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم نسخ الآية الكريمة')),
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _MushafSheetActionChip(
+                    icon: Icons.share_outlined,
+                    label: 'مشاركة',
+                    onTap: () async {
+                      await const NoorActionsClient().shareText(
+                        subject: _citation,
+                        text: _copyableText,
+                      );
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                  _MushafSheetActionChip(
+                    icon: Icons.open_in_full_rounded,
+                    label: 'توسيع التفسير',
+                    onTap: _snapToTafsirSplit,
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // Commentary Header
+            // Commentary Header (selected Ayah remains highlighted directly on the 604-page Mushaf)
             Row(
               children: [
                 Icon(

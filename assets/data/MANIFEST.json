@@ -17,8 +17,8 @@
   },
   "files": {
     "assets/data/azkar.json": {
-      "sha256": "b066ebd1fb33867e22e15d0f5012f27664b0f375eaff62be1cb16d02855f497a",
-      "bytes": 278954
+      "sha256": "77ad5f9877df51adf83ba75a4a9026d01c8b6118b9a3ab9527aa4b0a25d214af",
+      "bytes": 278980
     },
     "assets/data/cities.json": {
       "sha256": "2f8f8009acf22a5fc86a1f3be3903be49bec1291c318bec16cefc4c91409db09",
@@ -29,8 +29,8 @@
       "bytes": 4380
     },
     "assets/data/names_of_allah.json": {
-      "sha256": "30dca65fc572a4f264d417f2d20309ce690c2340677628c0a16c17d0b9a1cbfa",
-      "bytes": 408565
+      "sha256": "eb864ed02499f467376a99e3eb8ff8e561d278e300551995fc6edb998a2163af",
+      "bytes": 409323
     },
     "assets/data/quran.db": {
       "sha256": "78f8b7f02d1c61c8579379ca1f7a404899ce35eca36738bfbef88ba2d2e748c4",

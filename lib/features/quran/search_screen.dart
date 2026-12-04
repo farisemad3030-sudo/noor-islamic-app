@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
 import 'quran_models.dart';
 import 'quran_providers.dart';
 
@@ -234,24 +233,6 @@ class _QuranSearchScreenState extends ConsumerState<QuranSearchScreen> {
                               height: 2.15,
                               color: theme.colorScheme.onSurface,
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              TextButton(
-                                onPressed: () => unawaited(
-                                  _openHit(hit, QuranReadingMode.verseList),
-                                ),
-                                child: const Text(
-                                  'عرض في الآيات والتفسير',
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.goldPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
                           ),
                         ],
                       ),
