@@ -13,9 +13,32 @@ import com.faris.noor.widgets.WidgetStore
  */
 class BootAndTimeReceiver : BroadcastReceiver() {
 
+    companion object {
+        private val ALLOWED_ACTIONS = setOf(
+            Intent.ACTION_BOOT_COMPLETED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+        )
+    }
+
     override fun onReceive(context: Context, intent: Intent?) {
-        AlarmStore.ensureRollingWindowScheduled(context, forceRecompute = true)
-        ReminderBridge.ensureRollingWindowScheduled(context, forceRecompute = true)
-        WidgetStore.refreshAll(context)
+        val action = intent?.action ?: return
+        if (action !in ALLOWED_ACTIONS) return
+
+        try {
+            AlarmStore.ensureRollingWindowScheduled(context, forceRecompute = true)
+        } catch (_: Exception) {
+        }
+        try {
+            ReminderBridge.ensureRollingWindowScheduled(context, forceRecompute = true)
+        } catch (_: Exception) {
+        }
+        try {
+            WidgetStore.refreshAll(context)
+        } catch (_: Exception) {
+        }
     }
 }

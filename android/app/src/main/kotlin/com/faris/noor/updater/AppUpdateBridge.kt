@@ -108,15 +108,26 @@ class AppUpdateBridge(private val context: Context) : MethodChannel.MethodCallHa
             return
         }
         val apkFile = File(filePath)
-        if (!apkFile.exists() || apkFile.length() <= 0L) {
-            result.error("FILE_NOT_FOUND", "APK file not found or empty: $filePath", null)
+        if (!apkFile.exists() || !apkFile.isFile || apkFile.length() <= 0L) {
+            result.error("FILE_NOT_FOUND", "APK file not found or empty", null)
             return
         }
         try {
+            // Strict canonical path containment: only install .apk files inside app's <cache>/updates/
+            val allowedDir = File(context.cacheDir, "updates").canonicalFile
+            val canonicalApk = apkFile.canonicalFile
+            val allowedPrefix = allowedDir.path + File.separator
+            if (!canonicalApk.path.startsWith(allowedPrefix) ||
+                !canonicalApk.name.lowercase().endsWith(".apk")
+            ) {
+                result.error("UNTRUSTED_PATH", "APK path outside allowed updates cache", null)
+                return
+            }
+
             val contentUri = FileProvider.getUriForFile(
                 context,
                 "${context.packageName}.fileprovider",
-                apkFile
+                canonicalApk
             )
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(contentUri, "application/vnd.android.package-archive")

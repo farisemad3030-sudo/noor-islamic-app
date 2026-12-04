@@ -62,10 +62,15 @@ class AdhanPlaybackService : Service() {
                     putExtra("audioMode", audioMode)
                 }
             }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    context.startForegroundService(intent)
+                } else {
+                    context.startService(intent)
+                }
+            } catch (_: Exception) {
+                // Guard against Android 12+ ForegroundServiceStartNotAllowedException
+                // when OEM battery saver restricts background FGS start.
             }
         }
 
@@ -387,8 +392,9 @@ class AdhanPlaybackService : Service() {
 
             val mp = MediaPlayer()
             mp.setAudioAttributes(attrs)
-            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            afd.close()
+            afd.use { descriptor ->
+                mp.setDataSource(descriptor.fileDescriptor, descriptor.startOffset, descriptor.length)
+            }
             mp.isLooping = false
             mp.setOnCompletionListener {
                 stopPlaybackAndService()
@@ -455,7 +461,7 @@ class AdhanPlaybackService : Service() {
                 PowerManager.PARTIAL_WAKE_LOCK,
                 "noor:AdhanPlaybackWakeLock"
             ).apply {
-                acquire(4 * 60 * 1000L) // Max 4 minutes safety timeout
+                acquire(5 * 60 * 1000L) // Max 5 minutes safety timeout (covers 4:02 Makkah Adhan)
             }
         } catch (_: Exception) {
         }

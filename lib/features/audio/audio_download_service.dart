@@ -58,9 +58,19 @@ class AudioDownloadService {
     return dir;
   }
 
+  String _safeFolderSegment(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    if (cleaned.isEmpty || cleaned == '.' || cleaned == '..') {
+      return 'default_reciter';
+    }
+    return cleaned.replaceAll('..', '_');
+  }
+
   Future<File> ayahFile(String reciterFolder, int sura, int aya) async {
     final root = await _rootDir();
-    final dir = Directory(p.join(root.path, 'ayah', reciterFolder));
+    final dir = Directory(
+      p.join(root.path, 'ayah', _safeFolderSegment(reciterFolder)),
+    );
     return File(p.join(dir.path, buildEveryAyahFileName(sura, aya)));
   }
 
@@ -102,7 +112,9 @@ class AudioDownloadService {
 
   Future<int> getAyahReciterBytes(String reciterFolder) async {
     final root = await _rootDir();
-    final dir = Directory(p.join(root.path, 'ayah', reciterFolder));
+    final dir = Directory(
+      p.join(root.path, 'ayah', _safeFolderSegment(reciterFolder)),
+    );
     return _directoryBytes(dir);
   }
 
@@ -138,7 +150,9 @@ class AudioDownloadService {
 
   Future<void> deleteAyahReciter(String reciterFolder) async {
     final root = await _rootDir();
-    final dir = Directory(p.join(root.path, 'ayah', reciterFolder));
+    final dir = Directory(
+      p.join(root.path, 'ayah', _safeFolderSegment(reciterFolder)),
+    );
     if (dir.existsSync()) await dir.delete(recursive: true);
   }
 

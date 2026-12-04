@@ -43,6 +43,13 @@ android {
 
     buildTypes {
         release {
+            // Enable R8 code shrinking, obfuscation, and resource shrinking for release hardening.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
             // Uses android/key.properties when present; falls back to debug key for local dev builds.
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")

@@ -20,25 +20,38 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             ?: if (type == "IQAMA") "iqama_chime" else "adhan_full"
         val id = intent.getIntExtra("id", 9100)
 
-        AlarmStore.ensureChannels(context)
+        try {
+            AlarmStore.ensureChannels(context)
 
-        if (type == "PRE_ADHAN") {
-            postPreAdhanNotification(context, id, prayerTitleAr)
-        } else {
-            AdhanPlaybackService.start(
-                context = context,
-                type = type,
-                prayer = prayer,
-                prayerTitleAr = prayerTitleAr,
-                sound = sound
-            )
+            if (type == "PRE_ADHAN") {
+                postPreAdhanNotification(context, id, prayerTitleAr)
+            } else {
+                AdhanPlaybackService.start(
+                    context = context,
+                    type = type,
+                    prayer = prayer,
+                    prayerTitleAr = prayerTitleAr,
+                    sound = sound
+                )
+            }
+        } catch (_: Exception) {
+            // Isolate playback/notification failure so rolling reschedule still executes.
         }
 
         // Auto-extend rolling 7-day alarm schedule when < 3 days remain, then refresh
         // the persistent countdown notification & home-screen widgets.
-        AlarmStore.ensureRollingWindowScheduled(context, forceRecompute = false)
-        AlarmStore.updateCountdownNotification(context)
-        WidgetStore.refreshAll(context)
+        try {
+            AlarmStore.ensureRollingWindowScheduled(context, forceRecompute = false)
+        } catch (_: Exception) {
+        }
+        try {
+            AlarmStore.updateCountdownNotification(context)
+        } catch (_: Exception) {
+        }
+        try {
+            WidgetStore.refreshAll(context)
+        } catch (_: Exception) {
+        }
     }
 
     private fun postPreAdhanNotification(context: Context, id: Int, prayerTitleAr: String) {

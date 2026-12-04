@@ -29,9 +29,28 @@ class MainActivity : AudioServiceActivity() {
         captureLaunchRoute(intent)
     }
 
+    companion object {
+        private val ALLOWED_LAUNCH_ROUTES = setOf(
+            "/home",
+            "/quran",
+            "/azkar",
+            "/more",
+            "/prayer-times",
+            "/prayer-settings",
+            "/reminder-check",
+            "/extras/qibla",
+            "/extras/tasbeeh",
+            "/extras/names",
+            "/extras/tracker",
+            "/extras/reminders",
+            "/extras/widgets",
+            "/extras/sources",
+        )
+    }
+
     private fun captureLaunchRoute(intent: Intent?) {
-        val route = intent?.getStringExtra("noor_open_route")
-        if (!route.isNullOrBlank()) {
+        val route = intent?.getStringExtra("noor_open_route")?.trim()
+        if (!route.isNullOrBlank() && route in ALLOWED_LAUNCH_ROUTES) {
             WidgetStore.setPendingLaunchRoute(applicationContext, route)
         }
     }

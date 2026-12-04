@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,36 @@ import '../storage/theme_provider.dart';
 
 const String kGitHubUpdateOwner = 'farisemad3030-sudo';
 const String kGitHubUpdateRepo = 'noor-islamic-app';
+
+const Set<String> _trustedUpdateHosts = {
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+};
+
+/// Validates that an APK download URL uses HTTPS and points exclusively to
+/// official GitHub release hosts.
+bool isTrustedUpdateDownloadUrl(String rawUrl) {
+  final uri = Uri.tryParse(rawUrl.trim());
+  if (uri == null || uri.scheme != 'https') return false;
+  final host = uri.host.toLowerCase();
+  if (_trustedUpdateHosts.contains(host)) return true;
+  return host.endsWith('.githubusercontent.com');
+}
+
+/// Extracts a 64-char lowercase hex SHA-256 digest from GitHub's `digest`
+/// field (`"sha256:<hex>"`), or returns `null` if absent/invalid.
+String? parseGitHubSha256Digest(String? rawDigest) {
+  if (rawDigest == null) return null;
+  final trimmed = rawDigest.trim().toLowerCase();
+  if (!trimmed.startsWith('sha256:')) return null;
+  final hex = trimmed.substring('sha256:'.length);
+  if (hex.length != 64 || !RegExp(r'^[0-9a-f]{64}$').hasMatch(hex)) {
+    return null;
+  }
+  return hex;
+}
 
 /// Compares semantic versions like `v1.3.0` vs `1.2.0+8`.
 /// Returns `true` strictly when [remoteTag] is newer than [currentVersion].
@@ -80,6 +111,7 @@ class AppReleaseInfo {
     required this.apkFileName,
     required this.apkBytes,
     required this.htmlUrl,
+    this.expectedSha256,
   });
 
   final String tagName;
@@ -89,6 +121,7 @@ class AppReleaseInfo {
   final String apkFileName;
   final int apkBytes;
   final String htmlUrl;
+  final String? expectedSha256;
 
   double get apkSizeMb => apkBytes / (1024 * 1024);
 
@@ -107,7 +140,10 @@ class AppReleaseInfo {
       if (item is! Map<String, dynamic>) continue;
       final name = (item['name'] as String?)?.trim() ?? '';
       final url = (item['browser_download_url'] as String?)?.trim() ?? '';
-      if (!name.toLowerCase().endsWith('.apk') || url.isEmpty) continue;
+      if (!name.toLowerCase().endsWith('.apk') ||
+          !isTrustedUpdateDownloadUrl(url)) {
+        continue;
+      }
 
       final lower = name.toLowerCase();
       var score = 1;
@@ -125,6 +161,8 @@ class AppReleaseInfo {
     final fileName = (chosenApk['name'] as String).trim();
     final downloadUrl = (chosenApk['browser_download_url'] as String).trim();
     final size = (chosenApk['size'] as num?)?.toInt() ?? 0;
+    final expectedSha256 =
+        parseGitHubSha256Digest(chosenApk['digest'] as String?);
     final notes = (json['body'] as String?)?.trim() ?? '';
     final htmlUrl = (json['html_url'] as String?)?.trim() ?? '';
 
@@ -136,6 +174,7 @@ class AppReleaseInfo {
       apkFileName: fileName,
       apkBytes: size,
       htmlUrl: htmlUrl,
+      expectedSha256: expectedSha256,
     );
   }
 }
@@ -357,13 +396,18 @@ class AppUpdateService {
     }
   }
 
-  /// Downloads the release APK into `<cache>/updates/` with live byte progress.
+  /// Downloads the release APK into `<cache>/updates/` with live byte progress,
+  /// enforces HTTPS GitHub hosts, and verifies SHA-256 digest when provided.
   /// Returns `null` if cancelled by caller.
   Future<File?> downloadApk(
     AppReleaseInfo release, {
     required void Function(int received, int total) onProgress,
     bool Function()? isCancelled,
   }) async {
+    if (!isTrustedUpdateDownloadUrl(release.apkDownloadUrl)) {
+      throw const HttpException('رابط التحديث غير موثوق (يجب أن يكون عبر GitHub HTTPS)');
+    }
+
     final cacheDir = await getTemporaryDirectory();
     final updatesDir = Directory('${cacheDir.path}/updates');
     if (!await updatesDir.exists()) {
@@ -379,8 +423,12 @@ class AppUpdateService {
       }
     }
 
-    final safeName = release.apkFileName
-        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    var safeName = release.apkFileName
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll('..', '_');
+    if (!safeName.toLowerCase().endsWith('.apk')) {
+      safeName = '$safeName.apk';
+    }
     final finalFile = File('${updatesDir.path}/$safeName');
     final partFile = File('${finalFile.path}.part');
 
@@ -422,9 +470,23 @@ class AppUpdateService {
       rethrow;
     }
 
-    if (received <= 0) {
+    if (received <= 0 ||
+        (release.apkBytes > 0 && received != release.apkBytes)) {
       if (await partFile.exists()) await partFile.delete();
-      throw const FileSystemException('ملف التحديث المحمّل فارغ');
+      throw const FileSystemException('ملف التحديث غير مكتمل — يُرجى المحاولة مجدداً');
+    }
+
+    // Cryptographic SHA-256 integrity verification against GitHub release asset digest
+    if (release.expectedSha256 != null) {
+      final actualDigest = (await sha256.bind(partFile.openRead()).first)
+          .toString()
+          .toLowerCase();
+      if (actualDigest != release.expectedSha256) {
+        if (await partFile.exists()) await partFile.delete();
+        throw const FileSystemException(
+          'فشل التحقق من سلامة ملف التحديث (SHA-256 غير مطابق)',
+        );
+      }
     }
 
     if (await finalFile.exists()) {
