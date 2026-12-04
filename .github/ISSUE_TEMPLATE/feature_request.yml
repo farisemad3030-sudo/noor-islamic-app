@@ -1,0 +1,11 @@
+name: Feature Request
+description: Suggest an improvement or new feature for Noor
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Feature Description
+      description: Describe what you would like added and how it helps Muslim users.
+    validations:
+      required: true

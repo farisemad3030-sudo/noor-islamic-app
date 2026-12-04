@@ -1,0 +1,26 @@
+name: Bug Report
+description: Report a bug, crash, or Quran/Adhan issue in Noor
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: App Version
+      description: Found in More -> Check for Updates (e.g., v1.3.1)
+      placeholder: v1.3.1
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Phone Model & Android Version
+      placeholder: e.g., Redmi Note 10S, HyperOS / Android 15
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce it.
+    validations:
+      required: true

@@ -21,11 +21,14 @@
 </p>
 
 <p>
+  <a href="https://github.com/farisemad3030-sudo/noor-islamic-app/actions/workflows/ci.yml">
+    <img src="https://github.com/farisemad3030-sudo/noor-islamic-app/actions/workflows/ci.yml/badge.svg" alt="CI & Security Checks" />
+  </a>
   <img src="https://img.shields.io/badge/Ads%20%26%20Trackers-Zero-146C43?style=flat-square" alt="Zero Ads" />
   <img src="https://img.shields.io/badge/Offline--First-100%25-146C43?style=flat-square" alt="100% Offline" />
   <img src="https://img.shields.io/badge/Religious%20Text-SHA--256%20Locked-B8923A?style=flat-square" alt="SHA-256 Locked" />
-  <img src="https://img.shields.io/badge/Tests-47%2F47%20Passing-146C43?style=flat-square" alt="47/47 Tests Passing" />
-  <img src="https://img.shields.io/badge/Release%20RAM-~127%20MB%20PSS-0E4A33?style=flat-square" alt="~127 MB RAM" />
+  <img src="https://img.shields.io/badge/Tests-78%2F78%20Passing-146C43?style=flat-square" alt="78/78 Tests Passing" />
+  <img src="https://img.shields.io/badge/Security-R8%20%2B%20HTTPS%20%2B%20SHA--256-0E4A33?style=flat-square" alt="Security Hardened" />
 </p>
 
 <p>
@@ -34,6 +37,7 @@
   <a href="#features">Features</a> •
   <a href="#architecture">Architecture</a> •
   <a href="#religious-text-integrity">Religious Integrity</a> •
+  <a href="#security--release-verification">Security</a> •
   <a href="#install--build">Install & Build</a>
 </p>
 
@@ -112,17 +116,17 @@
 
 ### Prayer Times & Native Adhan
 - Offline astronomical calculation (`adhan_dart`) with Hijri offset, manual DST override, high-latitude rules, and per-prayer minute calibration.
-- **Two Adhan Alert Styles:** Full-Screen Lock-Screen Adhan (`AdhanActivity`) or Branded Floating Heads-Up Banner (`RemoteViews`) with `صلّيت ✓` and `إيقاف الأذان`.
-- Persistent silent **Next-Prayer Countdown Bar** with live 5-prayer strip that auto-restores after Clear All.
-- Built-in **OEM Auto-Start & Battery Diagnostic** launcher for Xiaomi MIUI/HyperOS, Samsung, Huawei, OPPO/Realme/OnePlus, and Vivo.
+- **6 Bundled Adhan & Iqama Sounds + Live Preview (`🔊`):** Makkah (Ali Mulla), Mishary Alafasy, Classic Adhan, 2 vocal Iqama calls, and gentle Iqama chime — apply globally to all 5 prayers in one tap or customize per prayer.
+- **3-Mode Silent/DND Audio Control:** Respect Silent/Vibrate/DND (default), Fajr Alarm Only, or Always Alarm — plus one-tap **Stop (`■ إيقاف`)** right in both collapsed and expanded notifications with zero duplicates.
+- Persistent silent **Next-Prayer Countdown Bar** with live 5-prayer strip + built-in **OEM Auto-Start & Battery Diagnostic** launcher (Xiaomi MIUI/HyperOS, Samsung, Huawei, OPPO/Realme/OnePlus, Vivo).
 
 </td>
 <td width="50%" valign="top">
 
 ### 604-Page Madinah Mushaf & Tafsir
-- **114 Suras / 6,236 Ayahs** + complete **Tafsir al-Muyassar**, verified against KFGQPC 1441H with **0 harakat mismatches**.
-- Authentic **15-line Madinah Mushaf** (`83,665` QPC V2 tokens), on-demand page fonts, independent Day/Night reading toggle, and diacritics-safe zoom (`A+` / `A-`).
-- Fast SQLite page-window cache (`12-page` LRU) for smooth page flipping.
+- **114 Suras / 6,236 Ayahs** + complete **Tafsir al-Muyassar**, verified against KFGQPC 1441H with **0 harakat mismatches** and official **KFGQPC Uthmanic Script HAFS** calligraphy font.
+- Crisp **15-line 1441H Madinah Mushaf** rendered via pure-Dart indexed PNG theming (zero GPU inversion artifacts), independent Day/Night reading themes, and diacritics-safe zoom (`A+` / `A-`).
+- Bounded image cache & SQLite page-window cache for smooth 60/120fps page flipping on 4 GB devices.
 - Instant offline **FTS5 search**, ayah bookmarks, and Khatmah progress tracking.
 
 </td>
@@ -132,16 +136,16 @@
 
 ### Dual Quran Audio Engine
 - **19 EveryAyah Reciters** for ayah-by-ayah playback with live read-along highlighting, instant live reciter switching, and automatic page-turning.
-- **244 MP3Quran Reciters** for full-surah streaming with simultaneous offline caching.
+- **244 MP3Quran Reciters** with instant **Surah Search** inside every reciter page and simultaneous offline caching.
 - Full Android **`audio_service`** lock-screen & notification-shade media controls (`R8` resource-safe via `keep.xml`).
 
 </td>
 <td width="50%" valign="top">
 
-### Azkar, Home Widgets & Extras
+### Azkar, Widgets, Extras & Auto-Updates
 - **Hisn al-Muslim:** 133 categories / 302 verified Azkar with interactive tap counters, haptics, and Morning / Evening / Sleep & Salawat scheduled reminders.
-- **Native Android Home Widgets:** Next-Prayer Countdown & 5-Prayer Strip + interactive **Daily Zikr Widget** (`قرأت ✓` counter, `التالي ↻` next zikr, dark/light themes, deep-link to active Azkar category, 1-tap pinning).
-- Smooth tilt-compensated **Qibla Compass**, custom **Tasbeeh Counter**, **99 Names of Allah**, **Prayer Tracker**, and **Sources & Licenses** audit page.
+- **Native Android Home Widgets:** Next-Prayer Countdown & 5-Prayer Strip + interactive **Daily Zikr Widget** (`قرأت ✓`, `التالي ↻`, dark/light themes, 1-tap pinning).
+- Tilt-compensated **Qibla Compass**, custom **Tasbeeh Counter**, **99 Names of Allah**, **Prayer Tracker**, and **SHA-256 Verified In-App Auto-Updater** powered by GitHub Releases.
 
 </td>
 </tr>
@@ -217,10 +221,24 @@ Zero AI-authored religious text is permitted anywhere in Noor. All 13 bundled da
 
 ---
 
+## Security & Release Verification
+
+Noor follows defense-in-depth mobile security standards (see [`SECURITY.md`](SECURITY.md) for the full policy and responsible disclosure process):
+
+- **Release Hardening:** R8 code obfuscation & resource shrinking (`isMinifyEnabled = true`, `isShrinkResources = true`), `android:allowBackup="false"`, and `android:usesCleartextTraffic="false"` with HTTPS-only `network_security_config.xml`.
+- **SHA-256 Verified Auto-Updates:** In-app updates download exclusively over HTTPS from official GitHub release hosts and cryptographically verify the APK's **SHA-256** digest before handing off to Android's installer via least-privilege `FileProvider`.
+- **Verify Official APK Signature:**
+  ```bash
+  apksigner verify --print-certs noor-v1.3.1-arm64-release.apk
+  ```
+  Permanent Certificate SHA-256: `743c7f368e6c00d9be3a5579773dc801d674be0082860c996fbf4fa92b47dfac`
+
+---
+
 ## Install & Build
 
 ### Download Ready-to-Install Android APK
-Grab the latest verified release directly from [**GitHub Releases (`v1.0.0`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.0.0.apk`, Android 7.0+).
+Grab the latest verified release directly from [**GitHub Releases (`v1.3.1`)**](https://github.com/farisemad3030-sudo/noor-islamic-app/releases/latest) (`noor-v1.3.1-arm64-release.apk`, Android 7.0+).
 
 ### Build From Source
 Requires **Flutter 3.50+**, **Dart 3.14+**, and **Android SDK 34+**.
@@ -233,25 +251,25 @@ cd noor-islamic-app
 # 2. Install Flutter packages
 flutter pub get
 
-# 3. Verify all 13 SHA-256 locked religious data assets offline
+# 3. Verify all SHA-256 locked religious data assets offline
 dart run tool/build_data.dart --offline
 
-# 4. Run static analysis & automated tests (47 tests)
+# 4. Run static analysis & automated tests (78 tests)
 flutter analyze
 flutter test
 
-# 5. Build the release APK
-flutter build apk --release
+# 5. Build the R8-hardened arm64 release APK
+flutter build apk --release --target-platform android-arm64
 ```
 
 ---
 
 ## Privacy Promise
 
-Noor contains **no advertisements, no third-party analytics, no crash telemetry, and no user accounts**. Prayer times, Adhan alerts, Quran text, Tafsir, Azkar, Qibla, Tasbeeh, and the 99 Names of Allah operate **100% offline**. Network access is used exclusively when you choose to stream/download Quran recitations or Mushaf page fonts.
+Noor contains **no advertisements, no third-party analytics, no crash telemetry, and no user accounts**. Prayer times, Adhan alerts, Quran text, Tafsir, Azkar, Qibla, Tasbeeh, and the 99 Names of Allah operate **100% offline**. Network access is used exclusively over HTTPS when you choose to stream/download Quran recitations or check for GitHub Releases updates.
 
 ---
 
 <div align="center">
-  <sub>Built with care by <a href="https://github.com/farisemad3030-sudo">Faris Emad Al-Yamani</a> • See <a href="PROGRESS.md">PROGRESS.md</a> for full engineering & QA logs.</sub>
+  <sub>Licensed under the <a href="LICENSE">MIT License</a> • Security Policy: <a href="SECURITY.md">SECURITY.md</a> • Built with care by <a href="https://github.com/farisemad3030-sudo">Faris Emad Al-Yamani</a></sub>
 </div>

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability Privately
+    url: https://github.com/farisemad3030-sudo/noor-islamic-app/security/advisories/new
+    about: Please use private security advisories instead of public issues for security vulnerabilities.
